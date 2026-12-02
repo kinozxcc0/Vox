@@ -492,9 +492,30 @@ body[data-preview-theme="spinning-record"] .showcase-cover img { animation:vox-r
 body[data-preview-theme="spinning-record"] .showcase-cover .phone-art { border-radius:50%; animation:vox-record-spin 9s linear infinite; }
 @media(prefers-reduced-motion:reduce) { body[data-preview-theme="spinning-record"] .showcase-cover .phone-art { animation:none!important; } }
 
-.vox-landing {
-  background: radial-gradient(ellipse 720px 430px at 50% 230px, #272247, transparent),
-              radial-gradient(ellipse 440px 320px at 20% 280px, #142b3e, transparent), var(--page);
+.vox-landing { background: var(--page); }
+.vox-landing main { overflow: clip; }
+.vox-landing .hero { position: relative; isolation: isolate; }
+.vox-landing .hero::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
+  width: 100vw;
+  translate: -50% 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at center, #193d8e 0%, transparent 65%),
+    radial-gradient(ellipse at center, #20215c 0%, transparent 68%),
+    radial-gradient(ellipse at center, #143858 0%, transparent 65%);
+  background-repeat: no-repeat;
+  background-size: 85% 120%, 80% 130%, 60% 110%;
+  background-position: -90% 0%, 130% -55%, 25% 90%;
+  mask-image: linear-gradient(#000 18%, transparent 100%);
+  animation: vox-hero-blue 15s ease-in-out infinite alternate;
+}
+@keyframes vox-hero-blue {
+  to { background-position: 150% -45%, -85% 28%, 115% -90%; }
 }
 .vox-landing .site-header { background: #101114ed; }
 .vox-landing .nav { width: min(1480px, calc(100% - 48px)); min-height: 62px; }
@@ -633,3 +654,46 @@ body[data-preview-theme="apple-music"] #phone .mini-skip svg:not(.double-arrow) 
 body:is([data-preview-theme="dynamic-background"], [data-preview-theme="spinning-record"]) #phone .player-nav .mic-icon,
 body[data-preview-theme="glassy-blur"] #phone .player-nav :is(.quotes-icon, .list-icon),
 body[data-preview-theme="apple-music"] #phone :is(.list-bullets-icon, .double-arrow) { display: block; }
+
+.vox-landing .hero-download {
+  min-height: 50px;
+  gap: 12px;
+  padding-inline: 19px;
+}
+.vox-landing .nav-actions .button { gap: 7px; }
+@media (min-width: 881px) {
+  .vox-landing .hero {
+    width: min(1220px, calc(100% - 112px));
+    min-height: calc(100svh - 62px);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: clamp(32px, 6vw, 94px);
+    padding-block: 20px;
+  }
+  .vox-landing .hero-copy { text-align: left; }
+  .vox-landing .hero-copy h1 {
+    font-size: clamp(3rem, 6.2vw, 6.1rem);
+    text-wrap: initial;
+  }
+  .vox-landing .hero-copy h1 em { display: block; }
+  .vox-landing .hero-copy .eyebrow,
+  .vox-landing .hero-copy .actions { justify-content: flex-start; }
+  .vox-landing .hero-copy .lede { margin-inline: 0; max-width: 44ch; }
+  .vox-landing .preview-stage { padding-block: 14px; }
+  .vox-landing #phone { width: clamp(168px, calc((100svh - 140px) * .467), 277px); }
+}
+@media (max-width: 420px) {
+  .vox-landing .hero-download { padding-inline: 13px; gap: 8px; }
+}
+
+.theme-layout { display: grid; gap: 24px; margin-top: 24px; }
+.vox-landing .theme-layout .showcase-themes,
+.vox-landing .theme-layout .theme-screenshots { margin-top: 0; }
+@media (min-width: 881px) {
+  .theme-layout {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+    gap: clamp(32px, 6vw, 80px);
+    align-items: start;
+  }
+  .vox-landing .theme-layout .showcase-themes,
+  .vox-landing .theme-layout .theme-screenshots { width: 100%; margin-inline: 0; }
+}

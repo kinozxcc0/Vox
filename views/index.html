@@ -16,7 +16,7 @@
     <div class="wrap nav">
       <a class="brand" href="/" aria-label="Vox home"><img src="/assets/vox.webp" width="32" height="32" alt=""> Vox</a>
       <nav aria-label="Main navigation">
-        <a href="#features">Features</a><a href="#lyrics">Lyrics</a><a href="#themes">Themes</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a>
+        <a href="#features">Features</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a>
       </nav>
       <div class="nav-actions">
         <a class="nav-source" href="https://github.com/kinozxcc0/Vox">GitHub</a>
@@ -24,7 +24,7 @@
         <details class="nav-menu">
           <summary>Menu</summary>
           <nav aria-label="Mobile navigation">
-            <a href="#features">Features</a><a href="#lyrics">Lyrics</a><a href="#themes">Themes</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a><a href="https://github.com/kinozxcc0/Vox">GitHub</a>
+            <a href="#features">Features</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a><a href="https://github.com/kinozxcc0/Vox">GitHub</a>
           </nav>
         </details>
       </div>
@@ -37,10 +37,9 @@
         <h1 id="hero-title">Find your <em>next favorite.</em></h1>
         <p class="lede">Discover music, build your playlists, and make the player your own. Vox brings a music experience inspired by <strong>ytm-rs</strong> to Android.</p>
         <div class="actions">
-          <a class="button primary" href="/download" data-download>Download Vox APK <span aria-hidden="true">↓</span></a>
+          <a class="button primary hero-download" href="/download">Download for Android</a>
           <a class="button subtle" href="https://github.com/kinozxcc0/Vox">View source</a>
         </div>
-        <p class="hero-note" id="release-note" role="status">Android release in progress</p>
       </div>
       <div class="preview" aria-label="Interactive Vox Android preview">
         <div class="preview-stage" id="preview-stage">
@@ -144,18 +143,20 @@
 
     <section class="wrap section vox-showcase" id="lyrics" aria-labelledby="lyrics-title">
       <p class="eyebrow">Now Playing</p><h2 id="lyrics-title">Lyrics and artwork.</h2>
-      <div id="themes" class="showcase-themes">
-        <h3>Preview themes</h3>
-        <div class="theme-picker" role="group" aria-label="Preview theme">
-          <button type="button" data-theme="dynamic-background" aria-pressed="true"><i aria-hidden="true"></i><strong>Dynamic Background</strong><small>chengggit</small></button>
-          <button type="button" data-theme="apple-music" aria-pressed="false"><i aria-hidden="true"></i><strong>Apple Music</strong><small>tposejank</small></button>
-          <button type="button" data-theme="spinning-record" aria-pressed="false"><i aria-hidden="true"></i><strong>Spinning Record</strong><small>Xtremerspro</small></button>
-          <button type="button" data-theme="glassy-blur" aria-pressed="false"><i aria-hidden="true"></i><strong>Glassy Blur</strong><small>ankit008-mishra</small></button>
+      <div class="theme-layout">
+        <div id="themes" class="showcase-themes">
+          <h3>Preview themes</h3>
+          <div class="theme-picker" role="group" aria-label="Preview theme">
+            <button type="button" data-theme="dynamic-background" aria-pressed="true"><i aria-hidden="true"></i><strong>Dynamic Background</strong><small>chengggit</small></button>
+            <button type="button" data-theme="apple-music" aria-pressed="false"><i aria-hidden="true"></i><strong>Apple Music</strong><small>tposejank</small></button>
+            <button type="button" data-theme="spinning-record" aria-pressed="false"><i aria-hidden="true"></i><strong>Spinning Record</strong><small>Xtremerspro</small></button>
+            <button type="button" data-theme="glassy-blur" aria-pressed="false"><i aria-hidden="true"></i><strong>Glassy Blur</strong><small>ankit008-mishra</small></button>
+          </div>
         </div>
-      </div>
-      <div class="theme-screenshots" aria-label="Vox theme screenshots">
-        <figure><img data-theme-image="lyrics" src="/assets/theme-previews/dynamic-background-lyrics.webp" alt="Dynamic Background lyrics screen" width="420" height="940" loading="lazy"><figcaption>Lyrics</figcaption></figure>
-        <figure><img data-theme-image="artwork" src="/assets/theme-previews/dynamic-background-artwork.webp" alt="Dynamic Background artwork screen" width="420" height="940" loading="lazy"><figcaption>Artwork</figcaption></figure>
+        <div class="theme-screenshots" aria-label="Vox theme screenshots">
+          <figure><img data-theme-image="lyrics" src="/assets/theme-previews/dynamic-background-lyrics.webp" alt="Dynamic Background lyrics screen" width="420" height="940" loading="lazy"><figcaption>Lyrics</figcaption></figure>
+          <figure><img data-theme-image="artwork" src="/assets/theme-previews/dynamic-background-artwork.webp" alt="Dynamic Background artwork screen" width="420" height="940" loading="lazy"><figcaption>Artwork</figcaption></figure>
+        </div>
       </div>
     </section>
     <section class="wrap section vox-showcase" id="under-the-hood" aria-labelledby="tech-title">
