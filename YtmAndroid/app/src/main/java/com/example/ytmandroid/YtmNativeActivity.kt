@@ -7,15 +7,20 @@ import android.content.ActivityNotFoundException
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.Shader
+import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Bundle
@@ -66,16 +71,18 @@ class YtmNativeActivity : NativeActivity() {
 
     private var launchOverlay: View? = null
     private var launchAnimator: ValueAnimator? = null
+    private var launchAudio: MediaPlayer? = null
     private var fullLaunchPending = false
     private var returningToApp = false
     private var activityResumed = false
 
-    private fun showVoxLaunchAnimation(duration: Long, full: Boolean) {
+    private fun showVoxLaunchAnimation(full: Boolean) {
         clearVoxLaunchAnimation()
         val overlay = if (full) VoxLaunchArtwork() else View(this)
         overlay.setBackgroundColor(Color.rgb(12, 15, 25))
         overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.isClickable = full
+        if (full) overlay.alpha = 0f
         launchOverlay = overlay
         overlay.elevation = 24f * resources.displayMetrics.density
         addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
@@ -83,14 +90,15 @@ class YtmNativeActivity : NativeActivity() {
 
         fun play() {
             if (launchOverlay !== overlay) return
+            if (full && ValueAnimator.areAnimatorsEnabled()) startVoxLaunchAudio()
             launchAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                this.duration = duration
+                duration = if (full) 5000L else 160L
                 interpolator = LinearInterpolator()
                 addUpdateListener { animator ->
                     val progress = animator.animatedFraction
                     if (overlay is VoxLaunchArtwork) {
                         overlay.progress = progress
-                        overlay.alpha = 1f - ((progress - 0.86f) / 0.14f).coerceIn(0f, 1f)
+                        overlay.alpha = smooth(progress * 5f) * (1f - smooth(progress * 5f - 4f))
                         overlay.invalidate()
                     } else {
                         overlay.alpha = 1f - progress
@@ -111,7 +119,32 @@ class YtmNativeActivity : NativeActivity() {
         overlay.postOnAnimation { play() }
     }
 
+    private fun startVoxLaunchAudio() {
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.isMusicActive ||
+            VoxPlaybackService.updateWouldInterruptPlayback()) return
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        launchAudio = runCatching {
+            MediaPlayer.create(this, R.raw.vox_splash_sfx, attributes, 0)
+        }.getOrNull()
+        runCatching { launchAudio?.start() }
+    }
+
+    private fun stopVoxLaunchAudio() {
+        launchAudio?.release()
+        launchAudio = null
+    }
+
+    private fun smooth(value: Float): Float {
+        val t = value.coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
     private fun clearVoxLaunchAnimation() {
+        stopVoxLaunchAudio()
         launchAnimator?.removeAllUpdateListeners()
         launchAnimator?.cancel()
         launchAnimator = null
@@ -120,51 +153,47 @@ class YtmNativeActivity : NativeActivity() {
     }
 
     private inner class VoxLaunchArtwork : View(this@YtmNativeActivity) {
-        private val waveform = Path()
-        private val visibleWaveform = Path()
-        private val measure = PathMeasure()
-        private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+        private val logo = BitmapFactory.decodeResource(resources, R.drawable.vox_splash_logo)
+        private val bounds = RectF()
+        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val revealPaint = Paint().apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         }
-        private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textAlign = Paint.Align.CENTER
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            textSize = 28f * resources.displayMetrics.scaledDensity
+        private val shinePaint = Paint().apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
         var progress = 0f
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val density = resources.displayMetrics.density
-            val span = minOf(w * 0.62f, 248f * density)
-            val left = (w - span) / 2f
-            val y = h * 0.45f
-            val amplitude = span * 0.26f
-            waveform.reset()
-            waveform.moveTo(left, y)
-            waveform.cubicTo(left + span * 0.10f, y, left + span * 0.13f, y - amplitude * 0.54f, left + span * 0.24f, y)
-            waveform.cubicTo(left + span * 0.34f, y + amplitude * 0.49f, left + span * 0.35f, y + amplitude, left + span * 0.45f, y)
-            waveform.cubicTo(left + span * 0.55f, y - amplitude, left + span * 0.60f, y - amplitude, left + span * 0.69f, y)
-            waveform.cubicTo(left + span * 0.78f, y + amplitude * 0.64f, left + span * 0.86f, y, left + span, y)
-            measure.setPath(waveform, false)
-            wavePaint.strokeWidth = 5f * density
-            wavePaint.shader = LinearGradient(
-                left, y, left + span, y,
-                intArrayOf(Color.rgb(68, 227, 244), Color.rgb(95, 134, 255), Color.rgb(186, 111, 246)),
-                null, Shader.TileMode.CLAMP
-            )
+            val span = minOf(w * 0.64f, h * 0.82f, 300f * resources.displayMetrics.density)
+            val logoHeight = span * logo.height / logo.width
+            bounds.set((w - span) / 2f, (h - logoHeight) / 2f, (w + span) / 2f, (h + logoHeight) / 2f)
         }
 
         override fun onDraw(canvas: Canvas) {
-            val drawn = (progress / 0.57f).coerceIn(0f, 1f)
-            visibleWaveform.rewind()
-            if (measure.getSegment(0f, measure.length * drawn, visibleWaveform, true)) {
-                canvas.drawPath(visibleWaveform, wavePaint)
+            val seconds = progress * 5f
+            val revealed = smooth((seconds - 2f) / 2f)
+            if (revealed == 0f || bounds.isEmpty) return
+            if (revealed >= 1f) {
+                canvas.drawBitmap(logo, null, bounds, bitmapPaint)
+                return
             }
-            titlePaint.alpha = (255f * ((progress - 0.39f) / 0.19f).coerceIn(0f, 1f)).toInt()
-            canvas.drawText("Vox", width / 2f, height * 0.45f + 78f * resources.displayMetrics.density, titlePaint)
+            val edge = bounds.width() * 0.055f
+            val front = bounds.left - edge + (bounds.width() + 2f * edge) * revealed
+            val layer = canvas.saveLayer(bounds, null)
+            canvas.drawBitmap(logo, null, bounds, bitmapPaint)
+            shinePaint.shader = LinearGradient(
+                front - edge * 4f, 0f, front, 0f,
+                intArrayOf(Color.TRANSPARENT, Color.argb((105f * smooth((4f - seconds) / 0.35f)).toInt(), 244, 248, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(bounds, shinePaint)
+            revealPaint.shader = LinearGradient(
+                front - edge, 0f, front + edge, 0f,
+                Color.WHITE, Color.TRANSPARENT, Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(bounds, revealPaint)
+            canvas.restoreToCount(layer)
         }
     }
 
@@ -260,17 +289,18 @@ class YtmNativeActivity : NativeActivity() {
         super.onResume()
         activityResumed = true
         if (fullLaunchPending && window.decorView.hasWindowFocus()) {
-            if (launchOverlay == null) showVoxLaunchAnimation(3000L, full = true)
+            if (launchOverlay == null) showVoxLaunchAnimation(full = true)
         } else if (fullLaunchPending) {
             return
         } else {
-            if (returningToApp) showVoxLaunchAnimation(160L, full = false)
+            if (returningToApp) showVoxLaunchAnimation(full = false)
             VoxUpdater.resume(this)
         }
     }
 
     override fun onPause() {
         activityResumed = false
+        stopVoxLaunchAudio()
         VoxUpdater.pause(this)
         super.onPause()
     }
@@ -591,7 +621,7 @@ class YtmNativeActivity : NativeActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             if (activityResumed && fullLaunchPending && launchOverlay == null) {
-                showVoxLaunchAnimation(3000L, full = true)
+                showVoxLaunchAnimation(full = true)
             }
             if (immersive) updateImmersive(true)
             if (::voxAccount.isInitialized) voxAccount.command(jsonObject("action" to "sync-library").toString())

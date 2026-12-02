@@ -1,3 +1,4 @@
+A new five-second cold start reveals the Vox logo with synchronized sound effects.
 Now Playing opens on artwork, with a translucent player and Lyrics and Queue controls at the top.
 Home, Explore, and Library slide sideways. Vertical scrolling continues over album and artist shelves.
 Library has a Playlists shortcut and working album removal. Profile photos are circular.
