@@ -584,22 +584,10 @@ body[data-preview-theme="spinning-record"] .showcase-cover .phone-art { border-r
   .vox-landing .showcase-phones { grid-template-columns: minmax(0, 1fr); max-width: 290px; }
 }
 
-.theme-screenshots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(12px, 4vw, 28px);
-  width: min(100%, 540px);
-  margin: 24px auto 0;
-}
-.theme-screenshots figure { margin: 0; text-align: center; }
-.theme-screenshots img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: clamp(16px, 4vw, 28px); }
-.theme-screenshots figcaption { margin-top: 7px; color: var(--muted); font-size: .85rem; }
 .vox-landing .showcase-themes { max-width: 540px; margin: 24px auto 0; }
-.art-olivia { background-image: url('/assets/theme-previews/man-i-need.webp'); }
-.art-two { background-image: url('/assets/theme-previews/blue-lines.webp'); }
+.art-two { background-image: url('/assets/blue-lines.webp'); }
 .phone-screen[data-artwork="art-three"] { --demo-cover: url('/assets/after-hours.webp'); }
-.phone-screen[data-artwork="art-two"] { --demo-cover: url('/assets/theme-previews/blue-lines.webp'); }
-.phone-screen[data-artwork="art-olivia"] { --demo-cover: url('/assets/theme-previews/man-i-need.webp'); }
+.phone-screen[data-artwork="art-two"] { --demo-cover: url('/assets/blue-lines.webp'); }
 body[data-preview-theme="dynamic-background"],
 body[data-preview-theme="apple-music"],
 body[data-preview-theme="spinning-record"],
@@ -687,13 +675,38 @@ body[data-preview-theme="apple-music"] #phone :is(.list-bullets-icon, .double-ar
 
 .theme-layout { display: grid; gap: 24px; margin-top: 24px; }
 .vox-landing .theme-layout .showcase-themes,
-.vox-landing .theme-layout .theme-screenshots { margin-top: 0; }
+.vox-landing .theme-layout .theme-mockups { margin-top: 0; }
 @media (min-width: 881px) {
   .theme-layout {
     grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
     gap: clamp(32px, 6vw, 80px);
-    align-items: start;
+    align-items: center;
   }
   .vox-landing .theme-layout .showcase-themes,
-  .vox-landing .theme-layout .theme-screenshots { width: 100%; margin-inline: 0; }
+  .vox-landing .theme-layout .theme-mockups { width: 100%; margin-inline: 0; }
 }
+
+.phone-screen[data-artwork="art-one"] { --demo-cover: radial-gradient(ellipse at 30% 30%, #f6d69b, #523914); }
+.vox-landing .theme-layout .theme-mockups { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 600px; }
+.theme-mockups figure { margin: 0; min-width: 0; }
+.theme-mockup .phone-screen { isolation: isolate; }
+.theme-mockup .phone-screen::after {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  background: linear-gradient(#0004, #000d), url('/assets/after-hours.webp') center / cover;
+  filter: blur(25px);
+}
+.theme-mockup[data-preview-mode="lyrics"] .phone-screen::after { opacity: .35; }
+.theme-mockup .showcase-cover .phone-art { border-radius: 4cqw; }
+body[data-preview-theme="dynamic-background"] .theme-mockup .phone-screen::after { animation: cover-wash 12s ease-in-out infinite alternate; }
+body[data-preview-theme="apple-music"] .theme-mockup .showcase-lines { text-align: left; }
+body[data-preview-theme="apple-music"] .theme-mockup .phone-screen::after { filter: blur(25px) saturate(1.8); }
+body[data-preview-theme="glassy-blur"] .theme-mockup .showcase-track { background: #101014b3; backdrop-filter: blur(10px); }
+.theme-mockup .showcase-lines p:not([aria-current]) { filter: blur(1.6px); opacity: .4; }
+body[data-preview-theme="spinning-record"] .theme-mockup .showcase-lines p:not([aria-current]) { filter: blur(.5px); }
+.mock-progress { grid-column: 1/-1; height: 2px; background: linear-gradient(90deg, white 28%, #ffffff3d 28%); }
+.mock-play { display: grid; place-items: center; width: 10cqw; aspect-ratio: 1; border-radius: 50%; background: var(--demo-accent); }
+.theme-mockup .showcase-player-nav > span { display: grid; place-items: center; min-height: 9cqw; border-radius: 5px; }
+.theme-mockup .showcase-player-nav .active { background: #ffffff26; }

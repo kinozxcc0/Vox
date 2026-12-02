@@ -1,9 +1,9 @@
 import { categoryLabels, dateLabel, element, feedback, request } from './ui.js';
 
 const songs = [
-  { name: 'Man I Need', artist: 'Olivia Dean', artwork: 'art-olivia', duration: 184 },
   { name: 'After Hours', artist: 'Night Signals', artwork: 'art-three', duration: 224 },
   { name: 'Blue Lines', artist: 'Pale Coast', artwork: 'art-two', duration: 187 },
+  { name: 'Moon Drift', artist: 'City Satellites', artwork: 'art-one', duration: 252 },
 ];
 const screens = Object.fromEntries(['home', 'explore', 'library', 'player'].map(
   (name) => [name, document.querySelector(`#phone-${name}`)],
@@ -14,9 +14,9 @@ const playerNav = document.querySelector('#player-nav');
 const modeButtons = [...playerNav.querySelectorAll('[data-player-view]')];
 const lyricContainer = document.querySelector('#lyric-lines');
 const lyrics = [
-  ['Already gave you the time and the place', 'The city glows beyond the window', 'The night is moving slowly'],
   ['Streetlights fade behind me', 'Midnight hums in silver', 'The quiet keeps me company', 'I follow where it goes'],
   ['Blue lines across the water', 'The city slips away', 'We count the passing lanterns', 'And drift into the day'],
+  ['A quiet moon above us', 'The rooftops shine below', 'We watch the windows flicker', 'Then let the evening go'],
 ];
 let lyricIndex = -1;
 function renderLyrics() {
@@ -148,14 +148,7 @@ closePlayer.addEventListener('click', () => {
 });
 
 request('/api/release').then(({ release }) => {
-  if (!release) {
-    document.querySelector('#release-note').textContent = 'Download opens when the APK and its source are published.';
-    return;
-  }
-  document.querySelector('#release-note').textContent = `${release.version} · ${dateLabel(release.date)}`;
-  const download = document.querySelector('[data-download]');
-  download.href = '/download';
-  download.replaceChildren('Download Vox.apk ', element('span', '↓'));
+  if (!release) return;
   const apk = element('a', 'Download Vox.apk', 'button primary');
   apk.href = '/download';
   const source = element('a', 'Source code for this version (GPL-3.0)', 'text-link');
@@ -163,15 +156,13 @@ request('/api/release').then(({ release }) => {
   const link = element('a', 'Full release notes', 'text-link');
   link.href = release.notesUrl;
   document.querySelector('#release').replaceChildren(
-    element('p', 'Android APK', 'eyebrow'), element('h3', release.version),
+    element('p', 'Android APK', 'eyebrow'), element('h3', release.version === 'Vox.apk' ? 'Vox for Android' : release.version),
     ...(Number.isSafeInteger(release.downloadCount) ? [
       element('p', `${release.downloadCount.toLocaleString()} APK ${release.downloadCount === 1 ? 'download' : 'downloads'} for this version`),
     ] : []),
     element('p', release.notes || 'See the release notes for the full changelog.', 'preserve-lines'), apk, document.createElement('br'), source, document.createElement('br'), link,
   );
-}).catch(() => {
-  document.querySelector('#release-note').textContent = 'Check GitHub for the latest release.';
-});
+}).catch(() => { /* Keep the GitHub releases link available. */ });
 
 request('/api/announcements').then(({ entries }) => {
   document.querySelector('#announcements').append(...entries.map((entry) => {
@@ -201,17 +192,10 @@ report.addEventListener('submit', async (event) => {
   }
 });
 
-const themeImages = document.querySelectorAll('[data-theme-image]');
 const paletteButtons = [...document.querySelectorAll('[data-theme]')];
 for (const button of paletteButtons) {
   button.addEventListener('click', () => {
-    const theme = button.dataset.theme;
-    document.body.dataset.previewTheme = theme;
-    for (const image of themeImages) {
-      const view = image.dataset.themeImage;
-      image.src = `/assets/theme-previews/${theme}-${view}.webp`;
-      image.alt = `${button.querySelector('strong').textContent} ${view} screen`;
-    }
+    document.body.dataset.previewTheme = button.dataset.theme;
     for (const item of paletteButtons) item.setAttribute('aria-pressed', String(item === button));
   });
 }
