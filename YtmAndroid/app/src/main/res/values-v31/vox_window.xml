@@ -1,0 +1,6 @@
+<resources>
+    <style name="VoxWindow" parent="VoxWindowBase">
+        <item name="android:windowSplashScreenBackground">#000000</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/rust_music_art</item>
+    </style>
+</resources>
