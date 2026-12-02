@@ -62,6 +62,7 @@ call "%VOX_TOOLS%\apksigner.bat" verify "%VOX_APK%"
 if errorlevel 1 exit /b 1
 echo Signed release APK: "%VOX_APK%"
 
+if "%VOX_SKIP_ADB%"=="1" exit /b 0
 if not exist "%VOX_SDK%\platform-tools\adb.exe" exit /b 0
 set "VOX_ADB=%VOX_SDK%\platform-tools\adb.exe"
 "%VOX_ADB%" get-state >nul 2>&1

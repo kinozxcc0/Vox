@@ -56,6 +56,41 @@ class YtmNativeActivity : NativeActivity() {
     private var immersive = false
     private var backCallback: OnBackInvokedCallback? = null
 
+    private fun showVoxLaunchAnimation() {
+        val overlay = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(Color.rgb(12, 15, 25))
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            isClickable = true
+        }
+        val logo = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.vox_launcher_art)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            alpha = 0f
+            scaleX = 0.82f
+            scaleY = 0.82f
+        }
+        val size = (112 * resources.displayMetrics.density).toInt()
+        overlay.addView(logo, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
+        addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
+
+        fun play() {
+            logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260L)
+                .withEndAction {
+                    overlay.animate().alpha(0f).setDuration(160L).withEndAction {
+                        (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
+                    }.start()
+                }.start()
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.remove()
+                play()
+            }
+        } else {
+            overlay.post { play() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         nativeReset()
         nativeOpenPlayback()
@@ -74,6 +109,7 @@ class YtmNativeActivity : NativeActivity() {
         val installedPackage = packageManager.getPackageInfo(packageName, 0)
         nativeVoxVersion(installedPackage.versionName.orEmpty())
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) showVoxLaunchAnimation()
         Log.i("YtmNativeActivity", "System navigation bridge active")
         nativeAttachGoogle()
         nativeClearVox()
