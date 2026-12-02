@@ -66,11 +66,11 @@ export async function totalApkDownloads() {
   if (Date.now() < downloadTotalExpires) return mediaFireDownloads + downloadTotal;
   downloadTotalPending ??= fetchApkDownloads().then((total) => {
     downloadTotal = total;
-    downloadTotalExpires = Date.now() + 300_000;
+    downloadTotalExpires = Date.now() + 15_000;
     return total;
   }).catch((error) => {
     if (downloadTotal === undefined) throw error;
-    downloadTotalExpires = Date.now() + 60_000;
+    downloadTotalExpires = Date.now() + 15_000;
     return downloadTotal;
   }).finally(() => { downloadTotalPending = undefined; });
   return mediaFireDownloads + await downloadTotalPending;

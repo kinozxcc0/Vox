@@ -720,3 +720,32 @@ body[data-preview-theme="spinning-record"] .theme-mockup .showcase-lines p:not([
 }
 @keyframes vox-map-pulse { to { stroke-dashoffset: -115; } }
 @media (prefers-reduced-motion: reduce) { .map-pulse { display: none; } }
+
+.download-total { display: inline-flex; align-items: center; padding: 0 14px; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.project-name { white-space: nowrap; }
+.feature-icon svg { width: 21px; height: 21px; }
+.vox-landing .hero::before {
+  background-image:
+    radial-gradient(ellipse at center, #2459af 0%, transparent 70%),
+    radial-gradient(ellipse at center, #23447e 0%, transparent 73%),
+    radial-gradient(ellipse at center, #202764 0%, transparent 72%);
+  background-size: 118% 155%, 104% 145%, 94% 130%;
+  background-position: 0% 35%, 100% 60%, 50% 0%;
+  animation-duration: 19s;
+}
+@keyframes vox-hero-blue {
+  50% { background-position: 65% 65%, 35% 20%, 70% 60%; }
+  100% { background-position: 100% 12%, 0% 80%, 30% 38%; }
+}
+.vox-landing .preview-stage {
+  overflow: visible;
+  background: radial-gradient(ellipse at 50% 56%, #262a4b, #171925 62%, #121419);
+}
+.vox-landing .preview-stage .orbit { width: 88%; }
+.vox-landing .preview-stage .orbit-two { width: 90%; }
+.vox-landing #phone { animation: none; }
+@media (min-width: 881px) {
+  #how-vox-works .vox-map-stack { grid-template-rows: repeat(3, minmax(0, 1fr)); block-size: 324px; }
+  #how-vox-works .map-lines { height: 324px; }
+}
+@media (max-width: 420px) { .download-total { min-height: 42px; padding-inline: 9px; } }

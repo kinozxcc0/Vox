@@ -90,7 +90,7 @@ app.get('/api/release', async (_req, res) => {
 });
 app.get('/api/download-count', async (_req, res) => {
   const total = await totalApkDownloads();
-  res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+  res.set('Cache-Control', 'public, max-age=0, s-maxage=15');
   res.json({ total });
 });
 app.get('/download', async (_req, res) => {

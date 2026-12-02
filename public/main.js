@@ -5,7 +5,7 @@ async function refreshDownloadCount() {
   try {
     const { total } = await request('/api/download-count');
     if (Number.isSafeInteger(total) && total >= 51) {
-      downloadCount.textContent = `${total.toLocaleString()} APK downloads`;
+      downloadCount.textContent = `${total.toLocaleString()} Downloads`;
     }
   } catch {
     // Keep the last known count if GitHub is unavailable.
@@ -14,7 +14,7 @@ async function refreshDownloadCount() {
 refreshDownloadCount();
 setInterval(() => {
   if (!document.hidden) refreshDownloadCount();
-}, 60_000);
+}, 15_000);
 
 const songs = [
   { name: 'After Hours', artist: 'Night Signals', artwork: 'art-three', duration: 224 },
