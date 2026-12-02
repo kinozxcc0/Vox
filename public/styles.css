@@ -687,7 +687,6 @@ body[data-preview-theme="spinning-record"] .theme-mockup .showcase-lines p:not([
   .theme-mockup .phone-screen { border-radius: 12px; }
 }
 
-.map-intro { margin-top: 12px; max-width: 64ch; color: var(--muted); }
 #how-vox-works .vox-map { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 #how-vox-works .vox-map-core {
   border-color: #6d62a4;
