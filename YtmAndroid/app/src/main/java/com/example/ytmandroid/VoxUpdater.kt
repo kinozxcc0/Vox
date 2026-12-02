@@ -15,7 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
-import android.widget.Toast
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -51,13 +50,28 @@ internal object VoxUpdater {
         activity = screen
         val prefs = screen.getSharedPreferences("vox-updater", Context.MODE_PRIVATE)
         val installed = screen.packageManager.getPackageInfo(screen.packageName, 0)
-        if (prefs.getLong("target", 0) == versionCode(installed)) {
-            val automatic = prefs.getBoolean("automatic", false)
-            prefs.edit().remove("target").remove("automatic").apply()
+        val installedCode = versionCode(installed)
+        val lastSeen = prefs.getLong("seen-version", 0)
+        val completedUpdate = prefs.getLong("target", 0) == installedCode
+        if (completedUpdate || (lastSeen > 0 && lastSeen < installedCode)) {
+            val changes = runCatching {
+                screen.assets.open("vox-whats-new.txt").bufferedReader().useLines { lines ->
+                    lines.map { it.trim() }.filter { it.isNotEmpty() }.take(12).toList()
+                }
+            }.getOrDefault(emptyList())
             val version = installed.versionName.orEmpty()
-            val message = if (automatic) "Vox was automatically updated to version $version."
-                else "Vox was updated to version $version."
-            Toast.makeText(screen, message, Toast.LENGTH_LONG).show()
+            val summary = if (completedUpdate && prefs.getBoolean("automatic", false))
+                "Vox was automatically updated to version $version.\n\n"
+                else ""
+            val body = changes.joinToString("\n") { "• $it" }
+            prefs.edit().putLong("seen-version", installedCode).remove("target").remove("automatic").apply()
+            AlertDialog.Builder(screen)
+                .setTitle("Welcome to Vox $version")
+                .setMessage(summary + "What's New\n\n" + body)
+                .setPositiveButton("Continue", null)
+                .show()
+        } else if (lastSeen == 0L) {
+            prefs.edit().putLong("seen-version", installedCode).apply()
         }
         pendingConfirmation?.let { showConfirmation(screen, it) }
         ui.removeCallbacks(tick)
@@ -123,7 +137,7 @@ internal object VoxUpdater {
                                 } else {
                                     runCatching { commitSession(context, installer, sid, update) }.onFailure {
                                         runCatching { installer.abandonSession(sid) }
-                                        context.getSharedPreferences("vox-updater", Context.MODE_PRIVATE).edit().clear().apply()
+                                        context.getSharedPreferences("vox-updater", Context.MODE_PRIVATE).edit().remove("target").remove("automatic").apply()
                                         committing = false
                                     }
                                 }
@@ -234,7 +248,7 @@ internal object VoxUpdater {
             (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
         val sender = PendingIntent.getBroadcast(context, id, result, flags).intentSender
         val prefs = context.getSharedPreferences("vox-updater", Context.MODE_PRIVATE)
-        check(prefs.edit().putLong("target", update.code).putBoolean("automatic", Build.VERSION.SDK_INT >= 31).commit())
+        kotlin.check(prefs.edit().putLong("target", update.code).putBoolean("automatic", Build.VERSION.SDK_INT >= 31).commit())
         installer.openSession(id).use { it.commit(sender) }
     }
 

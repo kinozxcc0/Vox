@@ -385,6 +385,9 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
             .max_rect(header)
             .layout(egui::Layout::right_to_left(egui::Align::Center)));
         options_menu(app, &mut row, &heard, lyrics_menu, false);
+        if icon_button(&mut row, icon::MIC_VOCAL, 23.0, crate::tr!("settings-lyrics"), app.np_tab == NpTab::Lyrics).clicked() {
+            app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
+        }
         let (glyph, label) = if app.fullscreen {
             (icon::SHRINK, crate::tr!("player-exit-full-screen"))
         } else {
@@ -666,7 +669,19 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                 }
             }
             NpTab::Lyrics => lyrics_panel(app, &mut panel, content, now, true),
-            NpTab::UpNext => super::shell::queue_list(app, &mut panel, "np-mobile"),
+            NpTab::UpNext => {
+                panel.horizontal(|ui| {
+                    ui.label(egui::RichText::new(crate::tr!("ui-queue")).font(theme::bold(24.0)).color(theme::text()));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if app.queue.tracks.len() > usize::from(app.queue.index.is_some())
+                            && widgets::pill(ui, crate::tr!("ui-clear-queue"), None, false).clicked()
+                        {
+                            app.actions.push(Action::QueueClear);
+                        }
+                    });
+                });
+                super::shell::queue_list(app, &mut panel, "np-mobile");
+            }
             NpTab::Comments => super::comments::panel(app, &mut panel),
         }
         return;
@@ -2357,7 +2372,7 @@ fn synced(app: &mut App, ui: &mut Ui, rect: Rect, id: &str, lyrics: &Lyrics, now
         trans.hash(&mut h);
         h.finish()
     };
-    let own = karaoke::Own { scale: app.lyric_prefs.text_scale, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false };
+    let own = karaoke::Own { scale: app.lyric_prefs.text_scale * if super::shell::compact_android(ui.ctx()) { 1.08 } else { 1.0 }, weight: app.lyric_prefs.weight, deco_scale: app.lyric_prefs.deco_scale, size: None, anchor: None, padding: None, ink: None, follow: false, active_row: false };
     let fullscreen = app.fullscreen;
     let glass_chip = app.look().app.glass.instrumental;
     let quick_scroll = app.quick_lyric_scroll;

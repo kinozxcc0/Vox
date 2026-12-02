@@ -629,7 +629,7 @@ fn cards_shelf(ui: &mut Ui, liked: &HashSet<String>, acts: &mut Vec<Action>, id:
     let (l, r) = arrive::item(ui, g, 0, 10.0, |ui| shelf_header(ui, title, strap, thumb, Some(shelf_arrows(ui, id, false))));
     let nudge = r as i32 - l as i32;
     let compact = super::shell::compact_android(ui.ctx());
-    let width = if compact { (ui.available_width() * 0.42).clamp(106.0, 180.0) } else { CARD };
+    let width = if compact { (ui.available_width() * 0.46).clamp(118.0, 194.0) } else { CARD };
     let gap = if compact { 10.0 } else { 18.0 };
     h_scroll(ui, id, nudge, cards.len(), width, gap, |ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -1610,34 +1610,41 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
     if tab == LibTab::Saved {
         page_title(ui, tr!("nav-library"));
         ui.add_space(16.0);
-        let tiles = [
-            (LibTab::Playlists, icon::LIST_MUSIC, "Playlists"),
+        let destinations = [
+            (LibTab::Downloads, icon::DOWNLOAD, tr!("settings-downloads")),
+            (LibTab::History, icon::HISTORY, tr!("nav-history")),
             (LibTab::Songs, icon::HEART, "Liked Songs"),
-            (LibTab::Albums, icon::DISC_3, "Albums"),
-            (LibTab::Artists, icon::USERS, "Artists"),
-            (LibTab::Downloads, icon::DOWNLOAD, "Downloads"),
+            (LibTab::Albums, icon::DISC_3, tr!("nav-albums")),
+            (LibTab::Artists, icon::USERS, tr!("nav-artists")),
+            (LibTab::Podcasts, icon::RADIO, tr!("nav-podcasts")),
             (LibTab::Uploads, icon::FOLDER_OPEN, "Import Songs"),
         ];
-        let gap = 10.0;
-        let width = ((ui.available_width() - gap) / 2.0).max(1.0);
-        let height = (ui.clip_rect().bottom() - ui.next_widget_position().y - 3.0 * (gap + ui.spacing().item_spacing.y)) / 3.0;
-        let height = height.clamp(82.0, 120.0);
-        for row in tiles.chunks(2) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = gap;
-                for &(tab, glyph, label) in row {
-                    let (rect, tap) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-                    let tap = widgets::named(tap, label);
-                    ui.painter().rect_filled(rect, 14.0, theme::glass(if tap.hovered() { 0.14 } else { 0.08 }));
-                    widgets::icon_at(ui, rect.center() - vec2(0.0, 13.0), glyph, 23.0, app.accent_color());
-                    ui.painter().text(rect.center() + vec2(0.0, 16.0), Align2::CENTER_CENTER, label, theme::semibold(13.0), theme::text());
-                    if tap.clicked() {
-                        app.actions.push(Action::Go(Page::Library(tab)));
+        egui::Frame::new().fill(theme::panel(0.68)).corner_radius(17.0)
+            .inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+                for (index, (tab, glyph, label)) in destinations.into_iter().enumerate() {
+                    if tab == LibTab::Podcasts && !app.show_podcasts { continue; }
+                    if index != 0 {
+                        divider_line(ui);
                     }
+                    let (rect, tap) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
+                    let tap = widgets::named(tap, label);
+                    if tap.hovered() {
+                        ui.painter().rect_filled(rect, 10.0, theme::glass(0.10));
+                    }
+                    widgets::icon_at(ui, pos2(rect.left() + 18.0, rect.center().y), glyph, 21.0, app.accent_color());
+                    widgets::text_at(ui, pos2(rect.left() + 38.0, rect.center().y - 10.0),
+                        label, theme::semibold(16.0), theme::text(), (rect.width() - 68.0).max(1.0));
+                    widgets::icon_at(ui, pos2(rect.right() - 16.0, rect.center().y), icon::CHEVRON_RIGHT, 17.0, theme::text_dim());
+                    if tap.clicked() { app.actions.push(Action::Go(Page::Library(tab))); }
                 }
             });
-            ui.add_space(gap);
-        }
+        ui.add_space(18.0);
+        ui.horizontal_wrapped(|ui| {
+            if pill(ui, tr!("nav-playlists"), Some(icon::LIST_MUSIC), false).clicked() {
+                app.actions.push(Action::Go(Page::Library(LibTab::Playlists)));
+            }
+            super::android_vox::new_playlist_button(ui);
+        });
         return;
     }
     #[cfg(target_os = "android")]
@@ -2448,7 +2455,8 @@ fn settings_nav(app: &mut App, ui: &mut Ui, chevrons: bool) {
 }
 
 fn settings_nav_row(ui: &mut Ui, tab: SettingsTab, selected: bool, chevron: bool, accent: Color32) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if chevron { 44.0 } else { 32.0 }), Sense::click());
+    let mobile = super::shell::compact_android(ui.ctx());
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), if mobile { 51.0 } else if chevron { 44.0 } else { 32.0 }), Sense::click());
     let resp = named(resp, tab.label()).on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.12);
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.15);
@@ -2456,9 +2464,9 @@ fn settings_nav_row(ui: &mut Ui, tab: SettingsTab, selected: bool, chevron: bool
         ui.painter().rect_filled(rect, 8.0, theme::glass(0.05 * h + 0.09 * s));
     }
     let color = theme::lerp_color(theme::text_dim(), theme::text(), h.max(s));
-    tab.paint_icon(ui, pos2(rect.left() + 20.0, rect.center().y), 16.0, theme::lerp_color(color, accent, s));
+    tab.paint_icon(ui, pos2(rect.left() + 20.0, rect.center().y), if mobile { 20.0 } else { 16.0 }, theme::lerp_color(color, accent, s));
     let label = ui.painter().with_clip_rect(rect.shrink(2.0).intersect(ui.clip_rect()));
-    label.text(pos2(rect.left() + 40.0, rect.center().y), Align2::LEFT_CENTER, tab.label(), theme::semibold(13.5), color);
+    label.text(pos2(rect.left() + 40.0, rect.center().y), Align2::LEFT_CENTER, tab.label(), theme::semibold(if mobile { 16.0 } else { 13.5 }), color);
     if chevron {
         widgets::icon_at(ui, pos2(rect.right() - 16.0, rect.center().y), icon::CHEVRON_RIGHT, 15.0, theme::text_faint());
     }
@@ -4971,14 +4979,14 @@ fn setting_row_response(ui: &mut Ui, title: &str, desc: Option<&str>, control_w:
     let text_w = (w - control_w - 20.0).max(text_min);
     let base = widgets::ui_base();
     let title_g = if mobile {
-        widgets::galley_wrapped_based(ui, title, theme::semibold(14.5), theme::text(), text_w, usize::MAX, base)
+        widgets::galley_wrapped_based(ui, title, theme::semibold(16.0), theme::text(), text_w, usize::MAX, base)
     } else {
         widgets::galley_based(ui, title, theme::semibold(14.5), theme::text(), text_w, base)
     };
     // Up to three lines, and as many again for each line the description starts itself.
-    let desc_g = desc.map(|d| widgets::galley_wrapped_based(ui, d, theme::regular(12.5), theme::text_dim(), text_w, if mobile { usize::MAX } else { 3 * (1 + d.matches('\n').count()) }, base));
+    let desc_g = desc.map(|d| widgets::galley_wrapped_based(ui, d, theme::regular(if mobile { 14.0 } else { 12.5 }), theme::text_dim(), text_w, if mobile { usize::MAX } else { 3 * (1 + d.matches('\n').count()) }, base));
     let text_h = title_g.size().y + desc_g.as_ref().map_or(0.0, |g| g.size().y + 3.0);
-    let h = (text_h + 26.0).max(58.0);
+    let h = (text_h + 26.0).max(if mobile { 64.0 } else { 58.0 });
     let (rect, row) = ui.allocate_exact_size(vec2(w, h), Sense::hover());
     let fade = if ui.is_enabled() { 1.0 } else { 0.45 };
     let top = rect.center().y - text_h / 2.0;

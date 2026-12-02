@@ -1033,7 +1033,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
         let available = ui.available_width() - reserve;
         let width = if compact { available.max(1.0) } else { available.clamp(narrowest, sl.max_px.max(narrowest)) };
         // Anywhere on the pill focuses the box, not just on the text area inside it.
-        let height = if compact { 42.0 } else { sl.height.max(30.0) };
+        let height = if compact { 48.0 } else { sl.height.max(30.0) };
         let (rect, field) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::unique("search-box-right"), rect.right()));
         let box_look = &app.look().app;
@@ -1122,7 +1122,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
             inner,
             egui::TextEdit::singleline(&mut app.search_text)
                 .hint_text(egui::RichText::new(if app.show_podcasts { crate::tr!("nav-search-podcasts") } else { crate::tr!("nav-search-music") }).color(theme::text_faint()))
-                .font(theme::regular(if compact { 13.0 } else { 15.0 }))
+                .font(theme::regular(15.0))
                 .frame(egui::Frame::NONE)
                 .align(egui::Align2::LEFT_CENTER)
                 .desired_width(inner.width()),
@@ -1305,7 +1305,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let mut swipe_ui = ui.new_child(egui::UiBuilder::new().max_rect(song));
     swipe_ui.set_clip_rect(song.intersect(ui.clip_rect()));
     swipe_ui.multiply_opacity(1.0 - 0.42 * (offset.x.abs() / song.width().max(1.0)));
-    let cover = Rect::from_center_size(pos2(song.left() + 27.0, song.center().y), Vec2::splat(36.0));
+    let cover = Rect::from_center_size(pos2(song.left() + 27.0, song.center().y), Vec2::splat(40.0));
     let show_cover = !app.np_open || app.np_tab == NpTab::Art;
     if show_cover {
         paint_cover(&swipe_ui, cover.translate(offset), &track.thumbs, 7.0, 1.0);
@@ -1317,8 +1317,8 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let elapsed = app.seek_drag.or(app.resume_at.or(app.buffering.then_some(app.buffering_at)).map(|position| position.as_secs_f32())).unwrap_or(status.position_smooth().as_secs_f32()) as u32;
     let duration = status.duration().map(|d| d.as_secs() as u32).or(track.duration);
     let color = theme::text();
-    let title_pos = pos2(text_x, song.center().y - 17.0) + offset;
-    let title = ui.painter().layout_no_wrap(track.title.clone(), theme::semibold(14.0), color);
+    let title_pos = pos2(text_x, song.center().y - 18.0) + offset;
+    let title = ui.painter().layout_no_wrap(track.title.clone(), theme::semibold(16.0), color);
     let overflow = (title.size().x - width).max(0.0);
     let travel = if overflow > 0.0 && !theme::anim_off() {
         let time = ui.input(|i| i.time);
@@ -1410,7 +1410,7 @@ fn mobile_progress(app: &mut App, ui: &Ui, rect: Rect) {
 }
 
 fn mobile_player_tools(app: &mut App, ui: &mut Ui, rect: Rect) {
-    let width = rect.width() / 4.0;
+    let width = rect.width() / 3.0;
     let button = |index: usize, glyph, label: &str, selected| {
         let hit = Rect::from_min_size(rect.min + vec2(index as f32 * width, 0.0), vec2(width, rect.height()));
         if selected {
@@ -1423,14 +1423,10 @@ fn mobile_player_tools(app: &mut App, ui: &mut Ui, rect: Rect) {
         app.np_tab = NpTab::Art;
     }
 
-    let lyrics = app.np_tab == NpTab::Lyrics;
-    if button(1, icon::MIC_VOCAL, crate::tr!("settings-lyrics"), lyrics).clicked() {
-        app.np_tab = if lyrics { NpTab::Art } else { NpTab::Lyrics };
-    }
-    if button(2, icon::LIST_MUSIC, crate::tr!("ui-queue"), app.queue_shown()).clicked() {
+    if button(1, icon::LIST_MUSIC, crate::tr!("ui-queue"), app.queue_shown()).clicked() {
         app.toggle_queue();
     }
-    if button(3, icon::CHEVRON_DOWN, crate::tr!("ui-close-now-playing"), false).clicked() {
+    if button(2, icon::CHEVRON_DOWN, crate::tr!("ui-close-now-playing"), false).clicked() {
         app.actions.push(Action::OpenNowPlaying(false));
     }
 }
@@ -1524,15 +1520,15 @@ pub(super) fn profile_drawer(app: &mut App, ctx: &egui::Context, region: Rect) {
                 .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (avatar, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-                        ui.painter().circle_filled(avatar.center(), 17.0, theme::glass(0.14));
+                        let (avatar, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
+                        ui.painter().circle_filled(avatar.center(), 22.0, theme::glass(0.14));
                         if let Some(url) = vox_avatar.as_deref().or(app.account_avatar.as_deref()) {
-                            widgets::paint_remote(ui, url, avatar, 17.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                            widgets::paint_remote(ui, url, avatar, 22.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                         } else {
-                            icon_at(ui, avatar.center(), icon::USER, 18.0, theme::text());
+                            icon_at(ui, avatar.center(), icon::USER, 22.0, theme::text());
                         }
                         let name = vox_account.as_deref().or(app.account_name.as_deref()).unwrap_or("Vox account");
-                        ui.add(egui::Label::new(egui::RichText::new(name).font(theme::semibold(15.0))).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new(name).font(theme::semibold(17.0))).truncate());
                     });
                     ui.add_space(6.0);
                     let label = if connected { "Manage Vox account" } else { "Sign in to Vox" };

@@ -1,0 +1,4 @@
+Smoother transitions between Home, Explore, and Library.
+Larger mobile controls, artwork, and song text.
+Updated Library, Queue, and mobile song menus.
+Easier-to-read Settings and a new Lyrics shortcut.

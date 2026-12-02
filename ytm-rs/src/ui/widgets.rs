@@ -869,7 +869,7 @@ pub fn paint_disc(ui: &Ui, center: Pos2, r: f32, thumbs: &[Thumb], angle: f32, t
 /// Album/playlist/artist/song card with hover zoom, scrim and a play button. `pin`: see
 /// `card_menu_contents`.
 pub fn card(ui: &mut Ui, c: &Card, width: f32, liked: bool, pin: Option<bool>, acts: &mut Vec<Action>) {
-    let height = width + 58.0;
+    let height = width + if cfg!(target_os = "android") { 67.0 } else { 58.0 };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
     if !ui.is_rect_visible(rect) {
         return;
@@ -948,7 +948,7 @@ pub fn card(ui: &mut Ui, c: &Card, width: f32, liked: bool, pin: Option<bool>, a
         play_hit = p.clicked();
     }
     let tcolor = theme::text();
-    let title = galley_wrapped(ui, &c.title, theme::weighted(cl.title_weight, cl.title_px), tcolor, width, 2);
+    let title = galley_wrapped(ui, &c.title, theme::weighted(cl.title_weight, if mobile { cl.title_px.max(16.0) } else { cl.title_px }), tcolor, width, 2);
     let title_h = title.size().y;
     let title_pos = pos2(rect.left(), img.bottom() + 10.0);
     galley_tipped(ui, title_pos, title, tcolor, &c.title);
@@ -1576,7 +1576,9 @@ pub struct RowOpts {
 
 /// A song row's height with the space to the next.
 pub fn row_height(ui: &Ui) -> f32 {
-    crate::preset::active().app.row_look.height + ui.spacing().item_spacing.y
+    let look = &crate::preset::active().app.row_look;
+    let height = if cfg!(target_os = "android") { look.height.max(look.thumb_px.max(46.0) + 12.0) } else { look.height };
+    height + ui.spacing().item_spacing.y
 }
 
 /// A long list of song rows: only the ones on screen are built; the rest is empty space
@@ -1950,8 +1952,8 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     let open_id = more_id.with("open");
     if touch || !rl.hover_menu || hovered || ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
         let more = more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"));
-        song_row_popup(&more, &resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-            menu_body(ui, crate::preset::active().app.menu_look.min_px);
+        let mut actions = |ui: &mut Ui| {
+            let before = acts.len();
             if let Some((from, length)) = o.queue_order.filter(|&(_, length)| !o.current && length > 1) {
                 if from > 0 && menu_action(ui, Some(icon::CHEVRON_UP), crate::tr!("ui-queue-move-up")) {
                     acts.push(Action::QueueMove { from, gap: from - 1, id: t.id.clone() });
@@ -1962,7 +1964,45 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
                 menu_divider(ui);
             }
             song_actions(ui, t, o.liked, o.remove, acts);
-        });
+            acts.len() != before
+        };
+        if touch {
+            let id = more.id.with("song-sheet");
+            let ctx = ui.ctx().clone();
+            if more.clicked() || resp.long_touched() {
+                ctx.data_mut(|data| data.insert_temp(id, true));
+            }
+            if ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false)) {
+                let screen = ctx.content_rect();
+                let width = (screen.width() - 32.0).clamp(1.0, 460.0);
+                let bottom_inset = (ctx.viewport_rect().bottom() - screen.bottom()).max(0.0);
+                let area = egui::Modal::default_area(id).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -bottom_inset - 8.0));
+                let modal = egui::Modal::new(id).area(area)
+                    .frame(super::notes::surface().inner_margin(egui::Margin::same(14)))
+                    .backdrop_color(theme::shade(0.55)).show(&ctx, |ui| {
+                        ui.set_width(width);
+                        let close = ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.add(egui::Label::new(egui::RichText::new(&t.title).font(theme::bold(17.0))).wrap());
+                                ui.label(egui::RichText::new(t.artist_line()).color(theme::text_dim()));
+                            });
+                            icon_button(ui, icon::X, 20.0, "Close", false).clicked()
+                        }).inner;
+                        menu_divider(ui);
+                        let selected = egui::ScrollArea::vertical().max_height(screen.height() * 0.55)
+                            .show(ui, |ui| actions(ui)).inner;
+                        close || selected
+                    });
+                if modal.inner || modal.should_close() {
+                    ctx.data_mut(|data| data.remove::<bool>(id));
+                }
+            }
+        } else {
+            song_row_popup(&more, &resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+                menu_body(ui, crate::preset::active().app.menu_look.min_px);
+                actions(ui);
+            });
+        }
         if rl.hover_menu && !touch {
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&more));
             ui.data_mut(|d| d.insert_temp(open_id, open));
