@@ -1,5 +1,21 @@
 import { element, feedback, request } from './ui.js';
 
+const downloadCount = document.querySelector('#apk-download-count');
+async function refreshDownloadCount() {
+  try {
+    const { total } = await request('/api/download-count');
+    if (Number.isSafeInteger(total) && total >= 51) {
+      downloadCount.textContent = `${total.toLocaleString()} APK downloads`;
+    }
+  } catch {
+    // Keep the last known count if GitHub is unavailable.
+  }
+}
+refreshDownloadCount();
+setInterval(() => {
+  if (!document.hidden) refreshDownloadCount();
+}, 60_000);
+
 const songs = [
   { name: 'After Hours', artist: 'Night Signals', artwork: 'art-three', duration: 224 },
   { name: 'Blue Lines', artist: 'Pale Coast', artwork: 'art-two', duration: 187 },

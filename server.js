@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import express from 'express';
 import { database } from './src/mysql.js';
-import { latestRelease } from './src/releases.js';
+import { latestRelease, totalApkDownloads } from './src/releases.js';
 
 const app = express();
 const homepage = readFileSync(new URL('./views/index.html', import.meta.url), 'utf8');
@@ -87,6 +87,11 @@ function idFrom(req) {
 
 app.get('/api/release', async (_req, res) => {
   res.json({ release: await latestRelease() });
+});
+app.get('/api/download-count', async (_req, res) => {
+  const total = await totalApkDownloads();
+  res.set('Cache-Control', 'public, max-age=60, s-maxage=60');
+  res.json({ total });
 });
 app.get('/download', async (_req, res) => {
   res.set('Cache-Control', 'no-store');
