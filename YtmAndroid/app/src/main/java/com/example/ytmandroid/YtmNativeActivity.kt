@@ -1,12 +1,19 @@
 package com.example.ytmandroid
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.NativeActivity
 import android.content.ActivityNotFoundException
-import android.content.Intent
 import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.Shader
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -20,6 +27,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.animation.LinearInterpolator
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import androidx.annotation.Keep
@@ -56,38 +64,117 @@ class YtmNativeActivity : NativeActivity() {
     private var immersive = false
     private var backCallback: OnBackInvokedCallback? = null
 
-    private fun showVoxLaunchAnimation() {
-        val overlay = android.widget.FrameLayout(this).apply {
-            setBackgroundColor(Color.rgb(12, 15, 25))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            isClickable = true
-        }
-        val logo = android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.vox_launcher_art)
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            alpha = 0f
-            scaleX = 0.82f
-            scaleY = 0.82f
-        }
-        val size = (112 * resources.displayMetrics.density).toInt()
-        overlay.addView(logo, android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER))
+    private var launchVersionCode = 0
+    private var launchOverlay: View? = null
+    private var launchAnimator: ValueAnimator? = null
+    private var fullLaunchPending = false
+    private var returningToApp = false
+    private var activityResumed = false
+
+    private fun showVoxLaunchAnimation(duration: Long, full: Boolean) {
+        clearVoxLaunchAnimation()
+        val overlay = if (full) VoxLaunchArtwork() else View(this)
+        overlay.setBackgroundColor(Color.rgb(12, 15, 25))
+        overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        overlay.isClickable = full
+        launchOverlay = overlay
         addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
 
         fun play() {
-            logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260L)
-                .withEndAction {
-                    overlay.animate().alpha(0f).setDuration(160L).withEndAction {
-                        (overlay.parent as? android.view.ViewGroup)?.removeView(overlay)
-                    }.start()
-                }.start()
+            if (launchOverlay !== overlay) return
+            launchAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+                this.duration = duration
+                interpolator = LinearInterpolator()
+                addUpdateListener { animator ->
+                    val progress = animator.animatedFraction
+                    if (overlay is VoxLaunchArtwork) {
+                        overlay.progress = progress
+                        overlay.alpha = 1f - ((progress - 0.86f) / 0.14f).coerceIn(0f, 1f)
+                        overlay.invalidate()
+                    } else {
+                        overlay.alpha = 1f - progress
+                    }
+                    if (progress >= 1f) {
+                        if (full) {
+                            fullLaunchPending = false
+                            launchPreferences().edit().putInt("launch_version", launchVersionCode).apply()
+                            coldLaunchComplete = true
+                        }
+                        clearVoxLaunchAnimation()
+                        if (full && activityResumed) VoxUpdater.resume(this@YtmNativeActivity)
+                    }
+                }
+            }
+            launchAnimator?.start()
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+
+        if (full && !returningToApp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             splashScreen.setOnExitAnimationListener { splash ->
                 splash.remove()
+                splashScreen.clearOnExitAnimationListener()
                 play()
             }
         } else {
             overlay.post { play() }
+        }
+    }
+
+    private fun clearVoxLaunchAnimation() {
+        launchAnimator?.removeAllUpdateListeners()
+        launchAnimator?.cancel()
+        launchAnimator = null
+        launchOverlay?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        launchOverlay = null
+    }
+
+    private fun launchPreferences() = getSharedPreferences("vox-ui", MODE_PRIVATE)
+
+    private inner class VoxLaunchArtwork : View(this@YtmNativeActivity) {
+        private val waveform = Path()
+        private val visibleWaveform = Path()
+        private val measure = PathMeasure()
+        private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textAlign = Paint.Align.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            textSize = 28f * resources.displayMetrics.scaledDensity
+        }
+        var progress = 0f
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val density = resources.displayMetrics.density
+            val span = minOf(w * 0.62f, 248f * density)
+            val left = (w - span) / 2f
+            val y = h * 0.45f
+            val amplitude = span * 0.26f
+            waveform.reset()
+            waveform.moveTo(left, y)
+            waveform.cubicTo(left + span * 0.10f, y, left + span * 0.13f, y - amplitude * 0.54f, left + span * 0.24f, y)
+            waveform.cubicTo(left + span * 0.34f, y + amplitude * 0.49f, left + span * 0.35f, y + amplitude, left + span * 0.45f, y)
+            waveform.cubicTo(left + span * 0.55f, y - amplitude, left + span * 0.60f, y - amplitude, left + span * 0.69f, y)
+            waveform.cubicTo(left + span * 0.78f, y + amplitude * 0.64f, left + span * 0.86f, y, left + span, y)
+            measure.setPath(waveform, false)
+            wavePaint.strokeWidth = 5f * density
+            wavePaint.shader = LinearGradient(
+                left, y, left + span, y,
+                intArrayOf(Color.rgb(68, 227, 244), Color.rgb(95, 134, 255), Color.rgb(186, 111, 246)),
+                null, Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val drawn = (progress / 0.57f).coerceIn(0f, 1f)
+            visibleWaveform.rewind()
+            if (measure.getSegment(0f, measure.length * drawn, visibleWaveform, true)) {
+                canvas.drawPath(visibleWaveform, wavePaint)
+            }
+            titlePaint.alpha = (255f * ((progress - 0.39f) / 0.19f).coerceIn(0f, 1f)).toInt()
+            canvas.drawText("Vox", width / 2f, height * 0.45f + 78f * resources.displayMetrics.density, titlePaint)
         }
     }
 
@@ -107,9 +194,12 @@ class YtmNativeActivity : NativeActivity() {
         val memory = getSystemService(android.app.ActivityManager::class.java)
         nativeVoxLightDevice(memory?.let { it.isLowRamDevice || it.memoryClass <= 192 } ?: false)
         val installedPackage = packageManager.getPackageInfo(packageName, 0)
+        launchVersionCode = installedPackage.versionCode
         nativeVoxVersion(installedPackage.versionName.orEmpty())
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) showVoxLaunchAnimation()
+        fullLaunchPending = !coldLaunchComplete &&
+            (savedInstanceState == null || launchPreferences().getInt("launch_version", -1) != launchVersionCode)
+        if (fullLaunchPending) showVoxLaunchAnimation(3000L, full = true)
         Log.i("YtmNativeActivity", "System navigation bridge active")
         nativeAttachGoogle()
         nativeClearVox()
@@ -169,10 +259,17 @@ class YtmNativeActivity : NativeActivity() {
 
     override fun onResume() {
         super.onResume()
-        VoxUpdater.resume(this)
+        activityResumed = true
+        if (fullLaunchPending) {
+            if (launchOverlay == null) showVoxLaunchAnimation(3000L, full = true)
+        } else {
+            if (returningToApp) showVoxLaunchAnimation(160L, full = false)
+            VoxUpdater.resume(this)
+        }
     }
 
     override fun onPause() {
+        activityResumed = false
         VoxUpdater.pause(this)
         super.onPause()
     }
@@ -477,6 +574,8 @@ class YtmNativeActivity : NativeActivity() {
     }
 
     override fun onStop() {
+        returningToApp = true
+        clearVoxLaunchAnimation()
         VoxPlaybackService.playerVisible = false
         val listening = micSession.getAndSet(0)
         if (listening != 0) nativeRecognitionRate(listening, 0)
@@ -576,6 +675,7 @@ class YtmNativeActivity : NativeActivity() {
     }
 
     companion object {
+        private var coldLaunchComplete = false
         private const val RECOGNITION_MIC_REQUEST = 561
         private const val VOX_AVATAR_REQUEST = 562
         private const val VOX_AUDIO_REQUEST = 565
