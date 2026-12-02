@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Vox brings a music player inspired by ytm-rs to Android. Explore the player, follow release updates, and report bugs.">
+  <meta name="theme-color" content="#101114">
+  <title>Vox — Music for Android</title>
+  <link rel="icon" href="/assets/vox.webp">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/main.js" type="module"></script>
+</head>
+<body class="vox-landing" data-preview-theme="dynamic-background">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap nav">
+      <a class="brand" href="/" aria-label="Vox home"><img src="/assets/vox.webp" width="32" height="32" alt=""> Vox</a>
+      <nav aria-label="Main navigation">
+        <a href="#features">Features</a><a href="#lyrics">Lyrics</a><a href="#themes">Themes</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a>
+      </nav>
+      <div class="nav-actions">
+        <a class="nav-source" href="https://github.com/kinozxcc0/Vox">GitHub</a>
+        <a class="button primary" href="/download">Download</a>
+        <details class="nav-menu">
+          <summary>Menu</summary>
+          <nav aria-label="Mobile navigation">
+            <a href="#features">Features</a><a href="#lyrics">Lyrics</a><a href="#themes">Themes</a><a href="#under-the-hood">Under the Hood</a><a href="#updates">Updates</a><a href="#faq">FAQ</a><a href="https://github.com/kinozxcc0/Vox">GitHub</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> Music player for Android</p>
+        <h1 id="hero-title">Find your <em>next favorite.</em></h1>
+        <p class="lede">Discover music, build your playlists, and make the player your own. Vox brings a music experience inspired by <strong>ytm-rs</strong> to Android.</p>
+        <div class="actions">
+          <a class="button primary" href="/download" data-download>Download Vox APK <span aria-hidden="true">↓</span></a>
+          <a class="button subtle" href="https://github.com/kinozxcc0/Vox">View source</a>
+        </div>
+        <p class="hero-note" id="release-note" role="status">Android release in progress</p>
+      </div>
+      <div class="preview" aria-label="Interactive Vox Android preview">
+        <div class="preview-stage" id="preview-stage">
+          <div class="preview-grid" aria-hidden="true"></div>
+          <div class="preview-glow" aria-hidden="true"></div>
+          <div class="orbit orbit-one" aria-hidden="true"></div>
+          <div class="orbit orbit-two" aria-hidden="true"></div>
+          <div class="phone" id="phone">
+            <div class="phone-screen">
+              <div class="phone-status" aria-hidden="true"><span>9:41</span><span>▮▮▮ ▰</span></div>
+              <div class="phone-appbar" id="phone-appbar">
+                <img src="/assets/vox.webp" width="20" height="20" alt="">
+                <span class="phone-search">Search songs, albums, artists</span>
+                <button type="button" class="phone-headphones" id="headphones" aria-label="Open Now Playing"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-3a8 8 0 0 1 16 0v3M4 13h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a1 1 0 0 1-1-1zm16 0h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a1 1 0 0 0 1-1z"/></svg></button>
+              </div>
+              <div class="phone-content phone-discover" id="phone-home">
+                <div class="mood-chips"><span>Workout</span><span>Energize</span><span>Relax</span><span>Feel good</span></div>
+                <h3>Trending in Philippines</h3>
+                <div class="phone-tiles">
+                  <div><i class="phone-art art-one" aria-hidden="true">TOP 20</i><span>Trending Philippines</span></div>
+                  <div><i class="phone-art art-two" aria-hidden="true">TOP 100</i><span>Music Video Charts</span></div>
+                </div>
+
+                <h3>Song mixes</h3>
+                <div class="phone-list" data-track-list></div>
+                <h3 class="phone-section-heading">Take it easy</h3>
+                <div class="phone-tiles phone-picks">
+                  <div><i class="phone-art art-three" aria-hidden="true"></i><span>Late-night mix</span></div>
+                  <div><i class="phone-art art-two" aria-hidden="true"></i><span>Easy listening</span></div>
+                </div>
+              </div>
+              <div class="phone-content phone-discover" id="phone-explore" hidden>
+                <h3 class="phone-screen-title">Explore</h3>
+                <h3>Popular new releases</h3>
+                <div class="phone-tiles">
+                  <div><i class="phone-art art-three" aria-hidden="true"></i><span>After Hours</span></div>
+                  <div><i class="phone-art art-two" aria-hidden="true"></i><span>Blue Lines</span></div>
+                </div>
+                <h3>Quick picks</h3>
+                <div class="phone-list" data-track-list></div>
+              </div>
+              <div class="phone-content phone-library" id="phone-library" hidden>
+                <h3 class="phone-screen-title">Library</h3>
+                <div class="library-chips"><span>Playlists</span><span>Liked songs</span><span>Albums</span><span>Artists</span><span>Downloads</span></div>
+                <span class="library-new">+ New playlist</span>
+                <div class="phone-tiles library-tiles">
+                  <div><i class="phone-art art-three" aria-hidden="true"></i><span>After Hours Mix</span><small>Vox playlist</small></div>
+                  <div><i class="phone-art art-one" aria-hidden="true"></i><span>Morning Drive</span><small>Vox playlist</small></div>
+                </div>
+              </div>
+              <div class="phone-content phone-player" id="phone-player" hidden>
+                <div class="player-top"><span id="player-mode-title">Artwork</span></div>
+                <div class="player-pane" id="player-artwork"><div class="player-art phone-art art-three"></div></div>
+                <div class="player-pane" id="player-lyrics" aria-label="Sample lyrics" hidden><div id="lyric-lines"></div></div>
+                <div class="player-pane" id="player-queue" hidden>
+                  <h3>Up next</h3><div class="phone-list" data-track-list></div>
+                </div>
+              </div>
+              <div class="phone-footer" id="phone-footer">
+                <div class="mini-player">
+                  <input id="seek" aria-label="Preview playback position" type="range" min="0" max="224" value="0">
+                  <button type="button" id="open-player" aria-label="Open now playing"><span id="mini-art" class="phone-art art-three"></span><span><strong id="mini-track">After Hours</strong><small><span id="mini-artist">Night Signals</span> · <time id="time">0:00</time> / <time id="duration">3:44</time></small></span></button>
+                  <button type="button" class="mini-skip" data-skip="-1" aria-label="Previous preview track"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v14m14-13-11 6 11 6z"/></svg><svg class="double-arrow" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="m11 5-9 7 9 7v-6l9 6V5l-9 6z"/></svg></button>
+                  <button type="button" id="mini-play" aria-label="Play preview animation" aria-pressed="false"><span class="play-glyph"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m8 4 12 8-12 8z"/></svg></span><span class="pause-glyph"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14m6-14v14"/></svg></span></button>
+                  <button type="button" class="mini-skip" data-skip="1" aria-label="Next preview track"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 5v14M5 6l11 6-11 6z"/></svg><svg class="double-arrow" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="m13 5 9 7-9 7v-6l-9 6V5l9 6z"/></svg></button>
+                </div>
+                <div class="phone-nav" role="group" aria-label="Vox Android tabs">
+                  <button type="button" data-screen="home" aria-pressed="true"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-8h6v8"/></svg></span>Home</button>
+                  <button type="button" data-screen="explore" aria-pressed="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6z"/></svg></span>Explore</button>
+                  <button type="button" data-screen="library" aria-pressed="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16M9 4v16m5-15 1 15m3-15 3 14"/></svg></span>Library</button>
+                </div>
+              </div>
+              <div class="phone-nav player-nav" id="player-nav" aria-label="Now Playing views" hidden>
+                <button type="button" data-player-view="artwork" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M7 12a5 5 0 0 1 5-5m5 5a5 5 0 0 1-5 5"/></svg>Artwork</button>
+                <button type="button" data-player-view="lyrics" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11h-8l-5 4v-4H4zM9 9v3m6-3v3"/></svg><svg class="mic-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="7" r="4"/><path d="m12 10-7 7 2 2 8-8M5 17c-4 4-1 5 4 3"/></svg><svg class="quotes-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3 6h7v7l-3 5H4l2-5H3zm11 0h7v7l-3 5h-3l2-5h-3z"/></svg>Lyrics</button>
+                <button type="button" data-player-view="queue" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h10M3 11h9M3 16h6m8 1V6l4-1"/><ellipse cx="14.5" cy="17.5" rx="2.5" ry="1.5"/></svg><svg class="list-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="list-bullets-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12M4 6h.1M4 12h.1M4 18h.1"/></svg>Queue</button>
+                <button type="button" id="close-player"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>Close</button>
+              </div>
+              <div class="phone-bottom" aria-hidden="true"><span></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section" id="features" aria-labelledby="features-title">
+      <p class="eyebrow"><span></span> Features</p>
+      <h2 id="features-title">Music at your fingertips.</h2>
+      <div class="feature-grid">
+        <article class="card feature"><span class="feature-icon" aria-hidden="true">♫</span><h3>Discover music</h3><p>Browse mixes, explore trending tracks, and search for songs, albums, and artists.</p></article>
+        <article class="card feature"><span class="feature-icon" aria-hidden="true">＋</span><h3>Make it yours</h3><p>Save songs you like and build Vox playlists in your Android library.</p></article>
+        <article class="card feature"><span class="feature-icon" aria-hidden="true">◐</span><h3>Set the mood</h3><p>Choose a theme, follow the lyrics, and control what’s next from the player.</p></article>
+        <article class="card feature"><h3>Synced lyrics</h3><p>Follow the current lyric line as the track plays.</p></article>
+        <article class="card feature"><h3>Playback queue</h3><p>See what’s up next, reorder tracks, and shuffle playlists.</p></article>
+        <article class="card feature"><h3>Offline listening</h3><p>Play songs you have saved to your device.</p></article>
+        <article class="card feature"><h3>Android media controls</h3><p>Pause, resume, and skip from Android’s media panel.</p></article>
+        <article class="card feature"><h3>Equalizer</h3><p>Adjust audio bands in Playback settings.</p></article>
+        <article class="card feature"><h3>Playlist import</h3><p>Bring playlists into your Vox library with the app’s import tools.</p></article>
+      </div>
+    </section>
+
+    <section class="wrap section vox-showcase" id="lyrics" aria-labelledby="lyrics-title">
+      <p class="eyebrow">Now Playing</p><h2 id="lyrics-title">Lyrics and artwork.</h2>
+      <div id="themes" class="showcase-themes">
+        <h3>Preview themes</h3>
+        <div class="theme-picker" role="group" aria-label="Preview theme">
+          <button type="button" data-theme="dynamic-background" aria-pressed="true"><i aria-hidden="true"></i><strong>Dynamic Background</strong><small>chengggit</small></button>
+          <button type="button" data-theme="apple-music" aria-pressed="false"><i aria-hidden="true"></i><strong>Apple Music</strong><small>tposejank</small></button>
+          <button type="button" data-theme="spinning-record" aria-pressed="false"><i aria-hidden="true"></i><strong>Spinning Record</strong><small>Xtremerspro</small></button>
+          <button type="button" data-theme="glassy-blur" aria-pressed="false"><i aria-hidden="true"></i><strong>Glassy Blur</strong><small>ankit008-mishra</small></button>
+        </div>
+      </div>
+      <div class="theme-screenshots" aria-label="Vox theme screenshots">
+        <figure><img data-theme-image="lyrics" src="/assets/theme-previews/dynamic-background-lyrics.webp" alt="Dynamic Background lyrics screen" width="420" height="940" loading="lazy"><figcaption>Lyrics</figcaption></figure>
+        <figure><img data-theme-image="artwork" src="/assets/theme-previews/dynamic-background-artwork.webp" alt="Dynamic Background artwork screen" width="420" height="940" loading="lazy"><figcaption>Artwork</figcaption></figure>
+      </div>
+    </section>
+    <section class="wrap section vox-showcase" id="under-the-hood" aria-labelledby="tech-title">
+      <p class="eyebrow">Under the Hood</p><h2 id="tech-title">How Vox fits together.</h2>
+      <div class="vox-map">
+        <ul class="vox-map-stack" aria-label="Music and library">
+          <li><strong>Music discovery</strong><span>Search, charts and mixes</span></li>
+          <li><strong>Track metadata</strong><span>Artwork, artists and titles</span></li>
+          <li><strong>Vox library</strong><span>Playlists and saved tracks</span></li>
+        </ul>
+        <div class="vox-map-core"><img src="/assets/vox.webp" alt="" width="54" height="54"><strong>Vox for Android</strong><span>Based on ytm-rs</span></div>
+        <ul class="vox-map-stack" aria-label="Player features">
+          <li><strong>Now Playing</strong><span>Artwork and playback queue</span></li>
+          <li><strong>Synced lyrics</strong><span>Follow along with the track</span></li>
+          <li><strong>Android controls</strong><span>Playback from the media panel</span></li>
+        </ul>
+      </div>
+      <div class="feature-grid">
+        <article class="card feature"><h3>Library</h3><p>Keep your playlists and liked songs together.</p></article>
+        <article class="card feature"><h3>Android Controls</h3><p>Access playback controls from Android’s media panel.</p></article>
+        <article class="card feature"><h3>Release Notes</h3><p>See what changed before installing a new build.</p><a href="#updates">See What’s New</a></article>
+      </div>
+    </section>
+    <section class="wrap section split" id="updates" aria-labelledby="updates-title">
+      <div><p class="eyebrow"><span></span> Releases</p><h2 id="updates-title">What’s new.</h2><p>Follow Android releases, fixes, and project announcements.</p></div>
+      <div class="updates-panel">
+        <article class="card update-card" id="release" aria-live="polite">
+          <p class="eyebrow">Android APK</p><h3>In development</h3><p>The signed APK and matching source will be available here when the release is published.</p>
+          <a class="text-link" href="https://github.com/kinozxcc0/Vox/releases">Browse GitHub releases</a>
+        </article>
+        <div id="announcements" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="wrap section split" id="report" aria-labelledby="report-title">
+      <div><p class="eyebrow"><span></span> Support</p><h2 id="report-title">Report a bug.</h2><p>Tell us what happened and what you were doing when it started. Reports go to the Vox team’s private inbox.</p></div>
+      <form action="/api/reports" method="post" class="card report-form" id="report-form">
+        <fieldset>
+          <legend class="sr-only">Bug report details</legend>
+          <label>Summary <input name="title" required maxlength="150" placeholder="Music stops when the screen locks"></label>
+          <label>What happened? <textarea name="description" required maxlength="4000" rows="3" placeholder="Describe the issue and what you expected."></textarea></label>
+          <label>Steps to reproduce <small>Optional</small><textarea name="steps_to_reproduce" maxlength="2000" rows="3"></textarea></label>
+          <div class="form-row"><label>Vox version <input name="app_version" required maxlength="32" placeholder="e.g. 0.4.0"></label><label>Android version <input name="android_version" required maxlength="32" placeholder="e.g. Android 14"></label></div>
+          <label>Phone model <input name="device_model" required maxlength="100" placeholder="e.g. Pixel 7"></label>
+          <label>Contact email <small>Optional</small><input name="contact_email" type="email" maxlength="254" autocomplete="email"></label>
+          <button class="button primary" type="submit">Send report</button>
+          <p id="report-status" class="form-status" role="status"></p>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="wrap section split" id="faq" aria-labelledby="faq-title">
+      <div><p class="eyebrow"><span></span> FAQ</p><h2 id="faq-title">Good to know.</h2></div>
+      <div class="faq-list">
+        <details><summary>Where can I get the app?</summary><p>Tap Download Vox APK to start the download when a release is available. On Android, open <code>Vox.apk</code> after downloading and follow the installation prompt.</p></details>
+        <details><summary>Will my Vox playlists sync with YouTube Music?</summary><p>Vox playlists belong to your Vox account. Google sign-in alone doesn’t import or sync your YouTube Music library.</p></details>
+        <details><summary>Where can I follow development?</summary><p>See <a href="https://github.com/kinozxcc0/Vox">Vox on GitHub</a> for Android updates. Join the <a href="https://discord.gg/wj9ycNgHV6">ytm-rs Discord</a> for the upstream project’s community.</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">
+    <div><a class="brand" href="/"><img src="/assets/vox.webp" width="28" height="28" alt=""> Vox</a><p>Android adaptation of <a href="https://github.com/grapedjuice/ytm-rs">ytm-rs</a> by <a href="https://github.com/grapedjuice">grapedjuice</a> and contributors.</p></div>
+    <div class="footer-links"><a href="#report">Report a bug</a><a href="https://github.com/grapedjuice/ytm-rs/blob/main/LICENSE">Upstream license</a><a href="https://discord.gg/wj9ycNgHV6">ytm-rs Discord</a><a href="https://github.com/kinozxcc0/Vox">Vox GitHub</a></div>
+  </footer>
+</body>
+</html>
