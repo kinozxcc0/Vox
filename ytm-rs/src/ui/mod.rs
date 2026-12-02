@@ -2502,8 +2502,31 @@ impl eframe::App for App {
                         ui.add_space(6.0);
                         let page = ui.available_rect_before_wrap();
                         self.page_insets = [0.0, 0.0];
-                        let mut page_ui = ui.new_child(egui::UiBuilder::new().scope_id(page_id).max_rect(page));
+                        let motion_id = egui::Id::unique("mobile-page-motion");
+                        let started = ctx.data_mut(|data| {
+                            let previous = data.get_temp::<(Page, f64)>(motion_id);
+                            match previous {
+                                Some((previous, started)) if previous == self.page => started,
+                                previous => {
+                                    let started = if previous.is_some() { now } else { now - 1.0 };
+                                    data.insert_temp(motion_id, (self.page.clone(), started));
+                                    started
+                                }
+                            }
+                        });
+                        let progress = if theme::anim_off() {
+                            1.0
+                        } else {
+                            ((now - started) / 0.20).clamp(0.0, 1.0) as f32
+                        };
+                        let slide = 1.0 - theme::ease_out(progress);
+                        if progress < 1.0 {
+                            pace::repaint_after(&ctx, std::time::Duration::from_millis(16));
+                        }
+                        let bounds = page;
+                        let mut page_ui = ui.new_child(egui::UiBuilder::new().scope_id(page_id).max_rect(bounds));
                         page_ui.set_clip_rect(page);
+                        page_ui.multiply_opacity(1.0 - 0.32 * slide);
                         pages::page(self, &mut page_ui, now);
                         return;
                     }

@@ -1706,13 +1706,15 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         }
         None => &crate::preset::active().app.row_look,
     };
-    let (rect, base) = ui.allocate_exact_size(vec2(ui.available_width(), rl.height), Sense::hover());
+    let touch = cfg!(target_os = "android");
+    let thumb = if touch { rl.thumb_px.max(46.0) } else { rl.thumb_px };
+    let height = if touch { rl.height.max(thumb + 12.0) } else { rl.height };
+    let (rect, base) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     if !ui.is_rect_visible(rect) {
         return base;
     }
     // While dragging, only the drop place should show.
     let hovered = base.contains_pointer() && ui.ctx().dragged_id().is_none();
-    let touch = cfg!(target_os = "android");
     let playable = !o.pick && o.selected.is_none();
     let (rating, show_rating, dimmed) = super::ratings::row(ui, t, o.liked, (touch || hovered) && playable);
     let rating = rating.filter(|r| show_rating && (*r != SongRating::Indifferent || playable));
@@ -1794,7 +1796,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         }
         x += 36.0;
     } else {
-        let img = Rect::from_min_size(pos2(x, cy - rl.thumb_px / 2.0), Vec2::splat(rl.thumb_px));
+        let img = Rect::from_min_size(pos2(x, cy - thumb / 2.0), Vec2::splat(thumb));
         let tr = rl.thumb_radius.unwrap_or_else(theme::thumb_radius);
         paint_cover(ui, img, &t.thumbs, tr, 1.0 + rl.image_zoom * h);
         if dimmed {
@@ -1816,7 +1818,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
             ui.painter().rect_filled(img, tr, theme::shade(rl.image_dim * h));
             play_triangle(ui, img.center(), 7.0, theme::with_alpha(Color32::WHITE, h));
         }
-        x += rl.thumb_px + 14.0;
+        x += thumb + 14.0;
     }
     let right = rect.right() - 41.0 - rl.pad;
     let dim = theme::with_alpha(theme::text_dim(), rl.byline_alpha * opacity);
@@ -1854,9 +1856,9 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     if marked {
         download_mark(ui, x, if sub.is_some() { cy + 10.0 } else { cy }, opacity);
     }
-    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, title_room);
+    title_at(ui, pos2(title_x, title_y), &t.title, t.explicit, theme::semibold(if touch { 17.0 } else { 14.5 }), title_col, title_room);
     if let Some(sub) = &sub {
-        linked_text(ui, pos2(x + mark_w, cy + 2.0), sub, &t.artists, theme::regular(13.0), dim, title_w - mark_w, acts);
+        linked_text(ui, pos2(x + mark_w, cy + 2.0), sub, &t.artists, theme::regular(if touch { 14.0 } else { 13.0 }), dim, title_w - mark_w, acts);
     }
     if let (Some(px), Some(p)) = (plays_x, &plays) {
         ui.painter().text(pos2(px, cy), Align2::LEFT_CENTER, p, theme::regular(13.5), dim);

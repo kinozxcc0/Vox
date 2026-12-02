@@ -1280,7 +1280,15 @@ fn cover_column(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::model::Tra
     let free = 1.0 - stacked.map_or(0.0, |(_, g)| g);
     // Opening now playing, the cover grows into place.
     let opened = if cs.open_scale < 1.0 || cs.open_slide != 0.0 || cs.open_fade { theme::anim_bool_timed(ui.ctx(), "np-cover-open", app.np_open, cs.open_secs) } else { 1.0 };
-    let mut opening = if cs.open_scale < 1.0 { egui::lerp(cs.open_scale..=1.0, opened) } else { 1.0 };
+    let mobile = super::shell::compact_android(ui.ctx());
+    let mut opening = if mobile {
+        let handoff = theme::anim_bool_timed(ui.ctx(), "np-mobile-art-open", app.np_open, 0.24);
+        egui::lerp(0.82..=1.0, theme::ease_out(handoff.clamp(0.0, 1.0)))
+    } else if cs.open_scale < 1.0 {
+        egui::lerp(cs.open_scale..=1.0, opened)
+    } else {
+        1.0
+    };
     let fs = cs.fullscreen.filter(|_| app.fullscreen).unwrap_or_default();
     // Leaving full screen, it settles from a little bigger.
     // Going full screen, it grows from a little smaller. One value both ways, read every
@@ -1349,7 +1357,7 @@ fn cover_column(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::model::Tra
             }
         }
         let angle = if cs.shape == Shape::Record { app.record_angle as f32 } else { 0.0 };
-        widgets::paint_disc(ui, art.center(), side / 2.0, &track.thumbs, angle, tint, px);
+        widgets::paint_disc(ui, art.center(), art.width() / 2.0, &track.thumbs, angle, tint, px);
         if cs.shape == Shape::Record && cs.record_details {
             // Vinyl: faint grooves and a spindle hole.
             let p = ui.painter();

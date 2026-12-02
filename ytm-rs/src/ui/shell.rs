@@ -1235,7 +1235,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
     });
 }
 
-pub(super) const MOBILE_NAV_HEIGHT: f32 = 49.0;
+pub(super) const MOBILE_NAV_HEIGHT: f32 = 54.0;
 pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 72.0;
 pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = 110.0;
 
@@ -1258,24 +1258,24 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
         (Page::Library(LibTab::Saved), icon::LIBRARY, crate::tr!("nav-library"),
             matches!(&app.page, Page::Library(tab) if *tab != LibTab::History)),
     ];
-    let rect = rect.shrink2(vec2(8.0, 2.0));
-    ui.painter().rect_filled(rect, 14.0, Color32::from_black_alpha(130));
+    let rect = rect.shrink2(vec2(8.0, 3.0));
+    ui.painter().rect_filled(rect, 14.0, theme::panel(0.70));
     ui.painter().rect_stroke(rect, 14.0, egui::Stroke::new(1.0, theme::glass(0.09)), egui::StrokeKind::Inside);
     let width = rect.width() / items.len() as f32;
     for (index, (page, glyph, label, active)) in items.into_iter().enumerate() {
         let item = Rect::from_min_size(rect.min + vec2(index as f32 * width, 0.0), vec2(width, rect.height()));
         let response = named(ui.interact(item, ui.scope_id().with(index), Sense::click()), label);
         let color = if active { theme::text() } else { theme::text_dim() };
-        let icon_center = pos2(item.center().x, item.top() + 17.0);
+        let icon_center = pos2(item.center().x, item.top() + 19.0);
         if active {
             let badge = item.shrink2(vec2(5.0, 3.0));
             ui.painter().rect_filled(badge, 11.0, theme::with_alpha(app.accent_color(), 0.24));
         }
-        icon_at(ui, icon_center, glyph, 18.0, color);
-        let text_font = if active { theme::bold(11.0) } else { theme::semibold(10.0) };
+        icon_at(ui, icon_center, glyph, 22.0, color);
+        let text_font = if active { theme::bold(12.0) } else { theme::semibold(11.0) };
         let text = widgets::galley(ui, label, text_font, color, (width - 8.0).max(1.0));
         let x = item.center().x - text.size().x / 2.0;
-        ui.painter().galley(pos2(x, item.top() + 30.0), text, color);
+        ui.painter().galley(pos2(x, item.top() + 32.0), text, color);
         if response.clicked() {
             app.actions.push(Action::Go(page));
         }
@@ -1289,7 +1289,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
         rect.min + vec2(10.0, 4.0),
         pos2(rect.right() - 10.0, rect.top() + MOBILE_PLAYER_HEIGHT - 4.0),
     );
-    ui.painter().rect_filled(row, 14.0, theme::panel(if app.np_open { 0.96 } else { 0.78 }));
+    ui.painter().rect_filled(row, 14.0, theme::panel(if app.np_open { 0.90 } else { 0.72 }));
     ui.painter().rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
 
     let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));
@@ -1355,14 +1355,15 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let playing = app.playing();
     let play_label = if playing { crate::tr!("ui-pause") } else { crate::tr!("ui-play") };
     let accent = app.accent_color();
-    ui.painter().circle_filled(play.center(), 17.0, accent);
+    ui.painter().circle_filled(play.center(), 18.0, theme::with_alpha(accent, 0.84));
+    ui.painter().circle_stroke(play.center(), 18.0, egui::Stroke::new(1.0, theme::glass(0.20)));
     let buttons = [
         (previous, icon::SKIP_BACK, crate::tr!("ui-previous"), theme::text()),
         (play, if playing { icon::PAUSE } else { icon::PLAY }, play_label, theme::on_fill(accent)),
         (next, icon::SKIP_FORWARD, crate::tr!("ui-next"), theme::text()),
     ];
     for (index, (button, glyph, label, color)) in buttons.into_iter().enumerate() {
-        icon_at(ui, button.center(), glyph, 19.0, color);
+        icon_at(ui, button.center(), glyph, 22.0, color);
         if named(ui.interact(button, ui.scope_id().with(("mobile-controls", index)), Sense::click()), label).clicked() {
             match index {
                 0 => app.prev(),
