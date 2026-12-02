@@ -167,6 +167,16 @@ class YtmNativeActivity : NativeActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        VoxUpdater.resume(this)
+    }
+
+    override fun onPause() {
+        VoxUpdater.pause(this)
+        super.onPause()
+    }
+
     override fun onStart() {
         super.onStart()
         VoxPlaybackService.playerVisible = true

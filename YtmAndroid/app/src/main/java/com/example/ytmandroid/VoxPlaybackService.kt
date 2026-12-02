@@ -22,6 +22,8 @@ class VoxPlaybackService : Service() {
 
         private var activeService: VoxPlaybackService? = null
 
+        internal fun updateWouldInterruptPlayback() = activeService?.playbackRunning == true
+
         internal fun finishPlaybackTask(context: android.content.Context) {
             // On some launchers Activity teardown arrives before onTaskRemoved.
             activeService?.removePlaybackNotification()
@@ -37,6 +39,7 @@ class VoxPlaybackService : Service() {
     private lateinit var wakeLock: PowerManager.WakeLock
     private var retryForegroundAt = 0L
     private var removed = false
+    private var playbackRunning = false
     internal var inForeground = false
         private set
 
@@ -58,6 +61,7 @@ class VoxPlaybackService : Service() {
     @Suppress("DEPRECATION", "WakelockTimeout")
     internal fun publishPlaybackNotification(id: Int, notification: Notification, running: Boolean) {
         if (removed) return
+        playbackRunning = running
         val manager = requireNotNull(getSystemService(NotificationManager::class.java))
         if (!running) {
             endPlaybackForeground()
