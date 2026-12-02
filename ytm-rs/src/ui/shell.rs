@@ -1005,7 +1005,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
         }
         if compact {
             let (slot, response) = ui.allocate_exact_size(Vec2::splat(42.0), Sense::click());
-            let avatar = Rect::from_center_size(slot.center(), Vec2::splat(34.0));
+            let avatar = Rect::from_center_size(pos2(slot.center().x, slot.top() + search_h.max(46.0) / 2.0), Vec2::splat(34.0));
             account_button(app, ui, avatar, response, 17.0, true);
             ui.add_space(6.0);
         }
@@ -1235,9 +1235,9 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
     });
 }
 
-pub(super) const MOBILE_NAV_HEIGHT: f32 = 54.0;
+pub(super) const MOBILE_NAV_HEIGHT: f32 = 62.0;
 pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 72.0;
-pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = 110.0;
+pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = MOBILE_PLAYER_HEIGHT;
 
 pub(super) fn compact_android(ctx: &egui::Context) -> bool {
     cfg!(target_os = "android") && ctx.content_rect().width() < crate::MIN_SIZE[0]
@@ -1261,6 +1261,33 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
     let rect = rect.shrink2(vec2(8.0, 3.0));
     ui.painter().rect_filled(rect, 14.0, theme::panel(0.70));
     ui.painter().rect_stroke(rect, 14.0, egui::Stroke::new(1.0, theme::glass(0.09)), egui::StrokeKind::Inside);
+    let swipe_id = ui.scope_id().with("nav-swipe");
+    let mut swipe = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2)>(swipe_id));
+    let mut step = 0;
+    for event in ui.input(|input| input.events.clone()) {
+        let egui::Event::Touch { id, phase, pos, .. } = event else { continue };
+        if phase == egui::TouchPhase::Start && rect.contains(pos) && swipe.is_none() {
+            swipe = Some((id, pos));
+        }
+        let Some((finger, start)) = swipe.filter(|(finger, _)| *finger == id) else { continue };
+        if phase == egui::TouchPhase::End {
+            let delta = pos - start;
+            if delta.x.abs() >= 36.0 && delta.x.abs() > delta.y.abs() * 1.4 {
+                step = if delta.x < 0.0 { 1 } else { -1 };
+            }
+        }
+        if matches!(phase, egui::TouchPhase::End | egui::TouchPhase::Cancel) && finger == id {
+            swipe = None;
+        }
+    }
+    ui.data_mut(|data| {
+        if let Some(value) = swipe { data.insert_temp(swipe_id, value); }
+        else { data.remove::<(egui::TouchId, Pos2)>(swipe_id); }
+    });
+    if step != 0 && let Some(current) = items.iter().position(|item| item.3) {
+        let next = (current as i32 + step).clamp(0, items.len() as i32 - 1) as usize;
+        if next != current { app.actions.push(Action::Go(items[next].0.clone())); }
+    }
     let width = rect.width() / items.len() as f32;
     for (index, (page, glyph, label, active)) in items.into_iter().enumerate() {
         let item = Rect::from_min_size(rect.min + vec2(index as f32 * width, 0.0), vec2(width, rect.height()));
@@ -1275,8 +1302,8 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
         let text_font = if active { theme::bold(12.0) } else { theme::semibold(11.0) };
         let text = widgets::galley(ui, label, text_font, color, (width - 8.0).max(1.0));
         let x = item.center().x - text.size().x / 2.0;
-        ui.painter().galley(pos2(x, item.top() + 32.0), text, color);
-        if response.clicked() {
+        ui.painter().galley(pos2(x, item.top() + 37.0), text, color);
+        if step == 0 && response.clicked() {
             app.actions.push(Action::Go(page));
         }
     }
@@ -1289,7 +1316,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
         rect.min + vec2(10.0, 4.0),
         pos2(rect.right() - 10.0, rect.top() + MOBILE_PLAYER_HEIGHT - 4.0),
     );
-    ui.painter().rect_filled(row, 14.0, theme::panel(if app.np_open { 0.90 } else { 0.72 }));
+    ui.painter().rect_filled(row, 14.0, theme::panel(if app.np_open { 0.58 } else { 0.50 }));
     ui.painter().rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
 
     let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));
@@ -1373,9 +1400,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
         }
     }
     mobile_progress(app, ui, progress);
-    if app.np_open && rect.height() >= MOBILE_NOW_PLAYING_HEIGHT - 1.0 {
-        mobile_player_tools(app, ui, rect.with_min_y(rect.top() + MOBILE_PLAYER_HEIGHT));
-    }
+
 }
 
 fn mobile_progress(app: &mut App, ui: &Ui, rect: Rect) {
@@ -1409,28 +1434,6 @@ fn mobile_progress(app: &mut App, ui: &Ui, rect: Rect) {
     }
 }
 
-fn mobile_player_tools(app: &mut App, ui: &mut Ui, rect: Rect) {
-    let width = rect.width() / 3.0;
-    let button = |index: usize, glyph, label: &str, selected| {
-        let hit = Rect::from_min_size(rect.min + vec2(index as f32 * width, 0.0), vec2(width, rect.height()));
-        if selected {
-            ui.painter().rect_filled(hit.shrink2(vec2(4.0, 3.0)), 10.0, theme::glass(0.12));
-        }
-        icon_at(ui, hit.center(), glyph, 21.0, theme::text());
-        named(ui.interact(hit, ui.scope_id().with(("mobile-player-tools", index)), Sense::click()), label)
-    };
-    if button(0, icon::DISC_3, crate::tr!("android-album-view"), app.np_tab == NpTab::Art).clicked() {
-        app.np_tab = NpTab::Art;
-    }
-
-    if button(1, icon::LIST_MUSIC, crate::tr!("ui-queue"), app.queue_shown()).clicked() {
-        app.toggle_queue();
-    }
-    if button(2, icon::CHEVRON_DOWN, crate::tr!("ui-close-now-playing"), false).clicked() {
-        app.actions.push(Action::OpenNowPlaying(false));
-    }
-}
-
 /// The account button: the picture, or the name's first letter, or a person when signed
 /// out, `radius` round in `r`; to the account's settings when clicked.
 fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, radius: f32, drawer: bool) {
@@ -1444,6 +1447,7 @@ fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, rad
     let scale = radius / 18.0;
     if vox_name.is_some() || app.logged_in {
         ui.painter().circle_filled(r.center(), radius, theme::lerp_color(app.accent_color(), Color32::BLACK, 0.35));
+        #[cfg(not(target_os = "android"))]
         let uv = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
         #[cfg(target_os = "android")]
         {
@@ -1451,7 +1455,7 @@ fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, rad
                 .corner_radius(egui::CornerRadius::same(radius.round() as u8))
                 .paint_at(ui, r);
             if let Some(avatar) = vox_avatar.as_deref().or(app.account_avatar.as_deref()) {
-                widgets::paint_when_ready(ui, avatar, r, radius, uv);
+                widgets::paint_circle_avatar(ui, avatar, r);
             }
         }
         #[cfg(not(target_os = "android"))]
@@ -1523,7 +1527,7 @@ pub(super) fn profile_drawer(app: &mut App, ctx: &egui::Context, region: Rect) {
                         let (avatar, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
                         ui.painter().circle_filled(avatar.center(), 22.0, theme::glass(0.14));
                         if let Some(url) = vox_avatar.as_deref().or(app.account_avatar.as_deref()) {
-                            widgets::paint_remote(ui, url, avatar, 22.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                            widgets::paint_circle_avatar(ui, url, avatar);
                         } else {
                             icon_at(ui, avatar.center(), icon::USER, 22.0, theme::text());
                         }

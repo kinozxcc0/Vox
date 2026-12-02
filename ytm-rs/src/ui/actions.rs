@@ -462,6 +462,8 @@ impl App {
                 }
             }
             #[cfg(target_os = "android")]
+            Action::RemoveSavedAlbum(card) => super::android_vox::set_card(self, "album", card, false),
+            #[cfg(target_os = "android")]
             Action::SaveCollection(id, save) => {
                 let Some(collection) = self.opened(&id).map(|opened| &opened.c) else { return };
                 let (kind, target) = if collection.is_album {
@@ -522,6 +524,9 @@ impl App {
             }
             Action::OpenNowPlaying(open) => {
                 if self.current().is_some() {
+                    if cfg!(target_os = "android") && open && !self.np_open {
+                        self.np_tab = NpTab::Art;
+                    }
                     self.np_open = open;
                 }
             }

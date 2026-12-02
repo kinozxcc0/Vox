@@ -64,7 +64,6 @@ class YtmNativeActivity : NativeActivity() {
     private var immersive = false
     private var backCallback: OnBackInvokedCallback? = null
 
-    private var launchVersionCode = 0
     private var launchOverlay: View? = null
     private var launchAnimator: ValueAnimator? = null
     private var fullLaunchPending = false
@@ -78,7 +77,9 @@ class YtmNativeActivity : NativeActivity() {
         overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.isClickable = full
         launchOverlay = overlay
+        overlay.elevation = 24f * resources.displayMetrics.density
         addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
+        overlay.bringToFront()
 
         fun play() {
             if (launchOverlay !== overlay) return
@@ -97,7 +98,6 @@ class YtmNativeActivity : NativeActivity() {
                     if (progress >= 1f) {
                         if (full) {
                             fullLaunchPending = false
-                            launchPreferences().edit().putInt("launch_version", launchVersionCode).apply()
                             coldLaunchComplete = true
                         }
                         clearVoxLaunchAnimation()
@@ -108,15 +108,7 @@ class YtmNativeActivity : NativeActivity() {
             launchAnimator?.start()
         }
 
-        if (full && !returningToApp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            splashScreen.setOnExitAnimationListener { splash ->
-                splash.remove()
-                splashScreen.clearOnExitAnimationListener()
-                play()
-            }
-        } else {
-            overlay.post { play() }
-        }
+        overlay.postOnAnimation { play() }
     }
 
     private fun clearVoxLaunchAnimation() {
@@ -126,8 +118,6 @@ class YtmNativeActivity : NativeActivity() {
         launchOverlay?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         launchOverlay = null
     }
-
-    private fun launchPreferences() = getSharedPreferences("vox-ui", MODE_PRIVATE)
 
     private inner class VoxLaunchArtwork : View(this@YtmNativeActivity) {
         private val waveform = Path()
@@ -194,12 +184,9 @@ class YtmNativeActivity : NativeActivity() {
         val memory = getSystemService(android.app.ActivityManager::class.java)
         nativeVoxLightDevice(memory?.let { it.isLowRamDevice || it.memoryClass <= 192 } ?: false)
         val installedPackage = packageManager.getPackageInfo(packageName, 0)
-        launchVersionCode = installedPackage.versionCode
         nativeVoxVersion(installedPackage.versionName.orEmpty())
         super.onCreate(savedInstanceState)
-        fullLaunchPending = !coldLaunchComplete &&
-            (savedInstanceState == null || launchPreferences().getInt("launch_version", -1) != launchVersionCode)
-        if (fullLaunchPending) showVoxLaunchAnimation(3000L, full = true)
+        fullLaunchPending = !coldLaunchComplete
         Log.i("YtmNativeActivity", "System navigation bridge active")
         nativeAttachGoogle()
         nativeClearVox()
@@ -257,11 +244,25 @@ class YtmNativeActivity : NativeActivity() {
         }
     }
 
+    @Keep
+    fun isVoxAutoUpdateEnabled(): Boolean = VoxUpdater.isEnabled(this)
+
+    @Keep
+    fun setVoxAutoUpdate(value: String) = runOnUiThread { VoxUpdater.setEnabled(this, value == "on") }
+
+    @Keep
+    fun openVoxInstallPermission() = runOnUiThread { VoxUpdater.openInstallSettings(this) }
+
+    @Keep
+    fun showVoxWhatsNew() = runOnUiThread { VoxUpdater.showWhatsNew(this) }
+
     override fun onResume() {
         super.onResume()
         activityResumed = true
-        if (fullLaunchPending) {
+        if (fullLaunchPending && window.decorView.hasWindowFocus()) {
             if (launchOverlay == null) showVoxLaunchAnimation(3000L, full = true)
+        } else if (fullLaunchPending) {
+            return
         } else {
             if (returningToApp) showVoxLaunchAnimation(160L, full = false)
             VoxUpdater.resume(this)
@@ -589,6 +590,9 @@ class YtmNativeActivity : NativeActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            if (activityResumed && fullLaunchPending && launchOverlay == null) {
+                showVoxLaunchAnimation(3000L, full = true)
+            }
             if (immersive) updateImmersive(true)
             if (::voxAccount.isInitialized) voxAccount.command(jsonObject("action" to "sync-library").toString())
         }
@@ -654,6 +658,8 @@ class YtmNativeActivity : NativeActivity() {
     }
 
     override fun onDestroy() {
+        clearVoxLaunchAnimation()
+        VoxUpdater.destroy(this)
         // Home and Back move the task to the background. If Android finishes the
         // root activity first on task removal, exit before native teardown can block.
         if (isFinishing && isTaskRoot && !isChangingConfigurations) {
