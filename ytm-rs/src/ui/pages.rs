@@ -20,8 +20,28 @@ const CARD: f32 = 180.0;
 
 pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     arrive::page(ui.ctx(), app.page_changed);
-    let t = if theme::anim_off() || (cfg!(target_os = "android") && matches!(app.page, Page::Library(_))) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
-    let rise = app.look().app.page_rise_px * (1.0 - t);
+    let mobile = super::shell::compact_android(ui.ctx());
+    let tab = match &app.page {
+        Page::Home => Some(0_i8),
+        Page::Explore | Page::Mood(_) => Some(1),
+        Page::Library(_) => Some(2),
+        _ => None,
+    };
+    let motion_id = egui::Id::new("mobile-page-slide");
+    let direction = ui.data_mut(|data| {
+        let (previous, mut direction) = data.get_temp::<(Option<i8>, i8)>(motion_id).unwrap_or((None, 0));
+        if previous != tab {
+            direction = match (previous, tab) {
+                (Some(from), Some(to)) => (to - from).signum(),
+                _ => 0,
+            };
+            data.insert_temp(motion_id, (tab, direction));
+        }
+        direction
+    });
+    let horizontal = mobile && direction != 0 && tab.is_some();
+    let t = if theme::anim_off() || (mobile && !horizontal) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
+    let rise = if mobile { 0.0 } else { app.look().app.page_rise_px * (1.0 - t) };
     if rise > 0.0 {
         ui.add_space(rise);
     }
@@ -49,10 +69,15 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     if let Some(y) = super::dev_var("YTM_SCROLL").and_then(|v| v.parse::<f32>().ok()) {
         area = area.vertical_scroll_offset(y);
     }
-    let out = area.show(ui, |ui| {
+    let clip = ui.clip_rect();
+    let viewport = ui.available_rect_before_wrap();
+    let offset = if horizontal { f32::from(direction) * viewport.width() * (1.0 - t) } else { 0.0 };
+    let mut content = ui.new_child(egui::UiBuilder::new().max_rect(viewport.translate(vec2(offset, 0.0))));
+    content.set_clip_rect(clip);
+    let out = area.show(&mut content, |ui| {
         let edge = if super::shell::compact_android(ui.ctx()) { 0.0 } else { 20.0 };
         ui.set_max_width((ui.available_width() - edge).max(0.0));
-        ui.add_space(18.0 * (1.0 - t) + insets[0]);
+        ui.add_space(if mobile { insets[0] } else { 18.0 * (1.0 - t) + insets[0] });
         match &page {
             Page::Home => home(app, ui, now),
             Page::Explore => explore(app, ui, now),
@@ -67,6 +92,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         }
         ui.add_space(40.0 + insets[1]);
     });
+    ui.advance_cursor_after_rect(viewport);
     app.page_scrolled = out.state.clamped_offset().y;
     selection_bar(app, ui.ctx(), &page, out.inner_rect);
     // Infinite scroll on home: fetch the next shelves when nearing the bottom.
@@ -1612,7 +1638,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
         ui.add_space(16.0);
         let destinations = [
             (LibTab::Downloads, icon::DOWNLOAD, tr!("settings-downloads")),
-            (LibTab::History, icon::HISTORY, tr!("nav-history")),
+            (LibTab::Playlists, icon::LIST_MUSIC, tr!("nav-playlists")),
             (LibTab::Songs, icon::HEART, "Liked Songs"),
             (LibTab::Albums, icon::DISC_3, tr!("nav-albums")),
             (LibTab::Artists, icon::USERS, tr!("nav-artists")),
@@ -1638,13 +1664,6 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                     if tap.clicked() { app.actions.push(Action::Go(Page::Library(tab))); }
                 }
             });
-        ui.add_space(18.0);
-        ui.horizontal_wrapped(|ui| {
-            if pill(ui, tr!("nav-playlists"), Some(icon::LIST_MUSIC), false).clicked() {
-                app.actions.push(Action::Go(Page::Library(LibTab::Playlists)));
-            }
-            super::android_vox::new_playlist_button(ui);
-        });
         return;
     }
     #[cfg(target_os = "android")]
@@ -2415,6 +2434,19 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             if !cfg!(target_os = "android") {
                 settings_updates(app, ui);
             }
+            #[cfg(target_os = "android")]
+            settings_section(ui, "Updates", None, None, |ui| {
+                let mut enabled = super::android_google::auto_update_enabled();
+                if ui.checkbox(&mut enabled, "Auto-update").changed() {
+                    super::android_google::call_activity("setVoxAutoUpdate", Some(if enabled { "on" } else { "off" }));
+                }
+                if pill(ui, "Install permission", None, false).clicked() {
+                    super::android_google::call_activity("openVoxInstallPermission", None);
+                }
+                if pill(ui, "What's New", None, false).clicked() {
+                    super::android_google::call_activity("showVoxWhatsNew", None);
+                }
+            });
             settings_about(app, ui);
             if !filtering() {
                 settings_sign_off(app, ui);

@@ -1,4 +1,4 @@
-Smoother transitions between Home, Explore, and Library.
-Larger mobile controls, artwork, and song text.
-Updated Library, Queue, and mobile song menus.
-Easier-to-read Settings and a new Lyrics shortcut.
+Now Playing opens on artwork, with a translucent player and Lyrics and Queue controls at the top.
+Home, Explore, and Library slide sideways. Vertical scrolling continues over album and artist shelves.
+Library has a Playlists shortcut and working album removal. Profile photos are circular.
+Settings includes Auto-update and What's New. The release notes appear after the Vox opening animation.

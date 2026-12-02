@@ -385,6 +385,9 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
             .max_rect(header)
             .layout(egui::Layout::right_to_left(egui::Align::Center)));
         options_menu(app, &mut row, &heard, lyrics_menu, false);
+        if icon_button(&mut row, icon::LIST_MUSIC, 22.0, "Queue", app.queue_shown()).clicked() {
+            app.toggle_queue();
+        }
         if icon_button(&mut row, icon::MIC_VOCAL, 23.0, crate::tr!("settings-lyrics"), app.np_tab == NpTab::Lyrics).clicked() {
             app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
         }
@@ -395,6 +398,9 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
         };
         if icon_button(&mut row, glyph, 20.0, label, false).clicked() {
             app.set_fullscreen(ui.ctx(), !app.fullscreen);
+        }
+        if icon_button(&mut row, icon::CHEVRON_DOWN, 22.0, "Minimize player", false).clicked() {
+            app.actions.push(Action::OpenNowPlaying(false));
         }
         return;
     }
@@ -1335,9 +1341,9 @@ fn cover_column(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::model::Tra
     if settle_fade < 1.0 {
         ui.multiply_opacity(settle_fade);
     }
-    let round = cs.shape != Shape::Rounded && !fs.plain_shape;
-    let radius = if round { side / 2.0 } else { fs.radius.or(fs.radius_pct.map(|p| p * side)).unwrap_or(cs.radius_pct.map_or(cs.radius, |p| p * side)).clamp(0.0, (side / 2.0).max(0.0)) };
-    let top_only = cs.top_only || fs.top_only;
+    let round = !mobile && cs.shape != Shape::Rounded && !fs.plain_shape;
+    let radius = if mobile { 18.0 } else if round { side / 2.0 } else { fs.radius.or(fs.radius_pct.map(|p| p * side)).unwrap_or(cs.radius_pct.map_or(cs.radius, |p| p * side)).clamp(0.0, (side / 2.0).max(0.0)) };
+    let top_only = !mobile && (cs.top_only || fs.top_only);
     let cr = if top_only && !round { egui::CornerRadius { nw: radius.min(255.0) as u8, ne: radius.min(255.0) as u8, sw: 0, se: 0 } } else { egui::CornerRadius::same(radius.min(255.0) as u8) };
     let shadow_a = fs.shadow.unwrap_or(cs.shadow);
     if shadow_a > 0.0 {
@@ -2531,9 +2537,8 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
     for dx in [-gap, 0.0, gap] {
         ui.painter().circle_filled(rect.center() + vec2(dx, 0.0), dot, theme::with_alpha(Color32::WHITE, 0.75 + 0.25 * h));
     }
-    widgets::menu_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
-        // Kept short: the song's first actions as icons, the lyrics sources behind one row.
-        widgets::menu_body(ui, 256.0);
+    let mobile = cfg!(target_os = "android");
+    let panel = |app: &mut App, ui: &mut Ui| {
         let liked = app.heard_liked();
         let asked = app.actions.len();
         widgets::song_action_icons(ui, track, liked, &mut app.actions);
@@ -2556,25 +2561,49 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
             sleep_row(app, ui);
             menu_divider(ui);
         }
-        if cfg!(target_os = "android") {
-            if app.show_comments && widgets::menu_action(ui, None, crate::tr!("player-comments")) {
-                app.np_tab = if app.np_tab == NpTab::Comments { NpTab::Art } else { NpTab::Comments };
-            }
-            let (position, total) = song_times(app, track);
-            if total > 0.0 && !app.jam.guest() {
-                let label = crate::tr!("ui-loop-repeat");
-                submenu_row(ui, label, "", None, true, |ui| {
-                    widgets::menu_body(ui, 180.0);
-                    super::ab_loop::loop_actions(app, ui, position);
-                });
-                menu_divider(ui);
-            }
-            ui.label(crate::tr!("ui-volume"));
-            let (slider, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
-            super::shell::volume_slider(app, ui, slider, "mobile-options-volume");
-            menu_divider(ui);
+        if mobile && app.show_comments && widgets::menu_action(ui, None, crate::tr!("player-comments")) {
+            app.np_tab = if app.np_tab == NpTab::Comments { NpTab::Art } else { NpTab::Comments };
         }
-        widgets::song_actions_rest(ui, track, &mut app.actions);
+        widgets::song_action_rows(ui, track, &mut app.actions, !mobile);
+    };
+    if mobile {
+        let ctx = ui.ctx().clone();
+        let id = resp.id.with("playing-menu-sheet");
+        if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
+        if !ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false)) { return false; }
+        let screen = ctx.content_rect();
+        let anchor = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_BOTTOM,
+            vec2(0.0, screen.bottom() - ctx.viewport_rect().bottom() - 10.0));
+        let modal = egui::Modal::new(id).area(anchor)
+            .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(22.0))
+            .backdrop_color(theme::shade(0.46)).show(&ctx, |ui| {
+                ui.set_width((screen.width() - 52.0).clamp(1.0, 460.0));
+                ui.vertical_centered(|ui| {
+                    let (handle, _) = ui.allocate_exact_size(vec2(34.0, 4.0), Sense::hover());
+                    ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
+                });
+                ui.add_space(12.0);
+                let close = ui.horizontal(|ui| {
+                    let (cover, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
+                    widgets::paint_cover(ui, cover, &track.thumbs, 10.0, 1.0);
+                    ui.vertical(|ui| {
+                        ui.add(egui::Label::new(egui::RichText::new(&track.title).font(theme::bold(16.0))).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new(track.artist_line()).color(theme::text_dim())).truncate());
+                    });
+                    icon_button(ui, icon::X, 20.0, "Close", false).clicked()
+                }).inner;
+                menu_divider(ui);
+                let before = app.actions.len();
+                egui::ScrollArea::vertical().max_height(screen.height() * 0.50)
+                    .show(ui, |ui| panel(app, ui));
+                close || before != app.actions.len()
+            });
+        if modal.inner || modal.should_close() { ctx.data_mut(|data| data.remove::<bool>(id)); }
+        return true;
+    }
+    widgets::menu_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+        widgets::menu_body(ui, 256.0);
+        panel(app, ui);
     });
     open
 }

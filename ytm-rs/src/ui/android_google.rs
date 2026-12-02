@@ -95,6 +95,19 @@ pub(super) fn attach_context(context: &egui::Context) {
     SESSION.lock().unwrap().context = Some(context.clone());
 }
 
+pub(super) fn auto_update_enabled() -> bool {
+    let activity = SESSION.lock().unwrap().activity.clone();
+    let Some(activity) = activity else { return true };
+    let Ok(mut env) = activity.vm.attach_current_thread() else { return true };
+    match env.call_method(activity.object.as_obj(), "isVoxAutoUpdateEnabled", "()Z", &[]) {
+        Ok(value) => value.z().unwrap_or(true),
+        Err(_) => {
+            let _ = env.exception_clear();
+            true
+        }
+    }
+}
+
 pub(super) fn call_activity(method: &str, argument: Option<&str>) -> bool {
     let activity = SESSION.lock().unwrap().activity.clone();
     activity.is_some_and(|activity| {

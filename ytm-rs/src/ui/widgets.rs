@@ -792,6 +792,28 @@ pub fn paint_cover_px(ui: &Ui, rect: Rect, thumbs: &[Thumb], radius: f32, zoom: 
 
 /// `url` over what's painted at `rect`, once it has loaded: nothing meanwhile, nor if it
 /// fails, so what's under it shows.
+#[cfg(target_os = "android")]
+pub(super) fn paint_circle_avatar(ui: &Ui, url: &str, rect: Rect) {
+    let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(url).load_for_size(ui.ctx(), rect.size()) else { return };
+    let aspect = texture.size.x.max(1.0) / texture.size.y.max(1.0);
+    let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(1.0_f32.min(1.0 / aspect), 1.0_f32.min(aspect)));
+    let texture = texture.id;
+    let mut mesh = egui::Mesh::with_texture(texture);
+    mesh.vertices.push(egui::epaint::Vertex { pos: rect.center(), uv: uv.center(), color: Color32::WHITE });
+    const SEGMENTS: u32 = 48;
+    for index in 0..SEGMENTS {
+        let angle = std::f32::consts::TAU * index as f32 / SEGMENTS as f32;
+        let unit = vec2(angle.cos(), angle.sin());
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: rect.center() + unit * (rect.size() * 0.5),
+            uv: uv.center() + unit * (uv.size() * 0.5),
+            color: Color32::WHITE,
+        });
+        mesh.add_triangle(0, index + 1, (index + 1) % SEGMENTS + 1);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 pub fn paint_when_ready(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect) {
     if matches!(egui::Image::new(url).load_for_size(ui.ctx(), rect.size()), Ok(egui::load::TexturePoll::Ready { .. })) {
         paint_remote(ui, url, rect, radius, uv, Color32::WHITE);
@@ -1056,11 +1078,11 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
             }
             let saved_album = cfg!(target_os = "android") && matches!(t, Target::Album(_));
             #[cfg(target_os = "android")]
-            if let Target::Album(id) = t
+            if let Target::Album(_) = t
                 && super::android_vox::saved("album", t)
                 && menu_action(ui, Some(icon::TRASH_2), "Remove Album")
             {
-                acts.push(Action::SaveCollection(id.clone(), false));
+                acts.push(Action::RemoveSavedAlbum(c.clone()));
             }
             if !saved_album && menu_action(ui, None, crate::tr!("settings-open")) {
                 acts.push(Action::Open(t.clone()));
@@ -1371,13 +1393,17 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
 /// The rest of [`song_actions`], past its first five: play next, queue, radio, and to
 /// the album and artist.
 pub fn song_actions_rest(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
+    song_action_rows(ui, t, acts, true);
+}
+
+pub(super) fn song_action_rows(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>, radio: bool) {
     if menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
         acts.push(Action::PlayNext(t.clone()));
     }
     if menu_action(ui, Some(icon::LIST_MUSIC), crate::tr!("ui-add-queue")) {
         acts.push(Action::Enqueue(t.clone()));
     }
-    if menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
+    if radio && menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
         acts.push(Action::Radio(t.clone()));
     }
     if t.album.as_ref().and_then(|a| a.id.as_ref()).is_some() || t.first_artist_id().is_some() {
@@ -2248,8 +2274,13 @@ pub(super) fn h_scroll_with_drag<R>(
         stop_glide(ui.ctx());
     }
     if drag_enabled && let Some(rect) = cards {
-        let resp = ui.interact(rect, sid.with("drag"), Sense::DRAG);
-        match shelf_drag(ui, &resp, sid.with("axis")) {
+        let drag = if cfg!(target_os = "android") {
+            android_shelf_drag(ui, rect.intersect(ui.clip_rect()), sid.with("touch"))
+        } else {
+            let resp = ui.interact(rect, sid.with("drag"), Sense::DRAG);
+            shelf_drag(ui, &resp, sid.with("axis"))
+        };
+        match drag {
             ShelfDrag::Move(dx) => {
                 // A drag takes over from any glide.
                 (target, coast) = (None, None);
@@ -2299,6 +2330,39 @@ pub(super) enum ShelfDrag {
     Idle,
     Move(f32),
     Coast(f32),
+}
+
+/// Observe horizontal gestures without taking the page's vertical drag target.
+fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
+    use egui::{Event, TouchId, TouchPhase};
+    let events = ui.input(|input| input.events.clone());
+    let mut state = ui.data(|data| data.get_temp::<(TouchId, Pos2, Pos2, Option<bool>)>(id));
+    let mut motion = 0.0;
+    for event in events {
+        let Event::Touch { id: finger, phase, pos, .. } = event else { continue };
+        if phase == TouchPhase::Start && rect.contains(pos) && state.is_none() {
+            state = Some((finger, pos, pos, None));
+        }
+        let Some((active, start, last, axis)) = state.as_mut() else { continue };
+        if *active != finger { continue; }
+        if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+            state = None;
+        } else if phase == TouchPhase::Move {
+            let distance = pos - *start;
+            if axis.is_none() && distance.length() >= 8.0 {
+                *axis = Some(distance.x.abs() > distance.y.abs() * 1.25);
+            }
+            if *axis == Some(true) {
+                motion += pos.x - last.x;
+                *last = pos;
+            }
+        }
+    }
+    ui.data_mut(|data| {
+        if let Some(value) = state { data.insert_temp(id, value); }
+        else { data.remove::<(TouchId, Pos2, Pos2, Option<bool>)>(id); }
+    });
+    if motion == 0.0 { ShelfDrag::Idle } else { ShelfDrag::Move(motion) }
 }
 
 /// A drag on a shelf. A finger, once it has gone a few points, scrolls only the way it
