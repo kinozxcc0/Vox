@@ -749,3 +749,19 @@ body[data-preview-theme="spinning-record"] .theme-mockup .showcase-lines p:not([
   #how-vox-works .map-lines { height: 324px; }
 }
 @media (max-width: 420px) { .download-total { min-height: 42px; padding-inline: 9px; } }
+
+.vox-landing .report-section { padding-block: clamp(32px, 5vw, 58px); }
+.report-heading, .report-section .report-form { max-width: 640px; margin-inline: auto; }
+.report-heading { margin-bottom: 16px; }
+.report-heading h2 { font-size: clamp(1.65rem, 3vw, 2.3rem); letter-spacing: -.04em; }
+.report-heading p { margin-top: 5px; color: var(--muted); }
+.report-section .report-form { padding: clamp(14px, 2.6vw, 22px); }
+.report-section .report-form fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.report-section .report-wide { grid-column: 1 / -1; }
+.report-section label small { display: inline; margin-left: 3px; }
+.report-section textarea { min-height: 0; resize: vertical; }
+.report-submit { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.report-submit .button { min-height: 42px; }
+@media (max-width: 480px) {
+  .report-section .report-form fieldset { grid-template-columns: minmax(0, 1fr); }
+}

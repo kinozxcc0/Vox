@@ -16,7 +16,7 @@
     <div class="wrap nav">
       <a class="brand" href="/" aria-label="Vox home"><img src="/assets/vox.webp" width="32" height="32" alt=""> Vox</a>
       <nav aria-label="Main navigation">
-        <a href="#features">Features</a><a href="#how-vox-works">How Vox Works</a><a href="#security">Security</a><a href="#faq">FAQ</a>
+        <a href="#features">Features</a><a href="#how-vox-works">How Vox Works</a><a href="#security">Security</a><a href="#faq">FAQ</a><a href="#report">Report a Bug</a>
       </nav>
       <div class="nav-actions">
         <a class="nav-source" href="https://github.com/kinozxcc0/Vox">GitHub</a>
@@ -24,7 +24,7 @@
         <details class="nav-menu">
           <summary>Menu</summary>
           <nav aria-label="Mobile navigation">
-            <a href="#features">Features</a><a href="#how-vox-works">How Vox Works</a><a href="#security">Security</a><a href="#faq">FAQ</a><a href="https://github.com/kinozxcc0/Vox">GitHub</a>
+            <a href="#features">Features</a><a href="#how-vox-works">How Vox Works</a><a href="#security">Security</a><a href="#faq">FAQ</a><a href="#report">Report a Bug</a><a href="https://github.com/kinozxcc0/Vox">GitHub</a>
           </nav>
         </details>
       </div>
@@ -125,7 +125,6 @@
     </section>
 
     <section class="wrap section" id="features" aria-labelledby="features-title">
-      <p class="eyebrow"><span></span> Features</p>
       <h2 id="features-title">Music at Your Fingertips.</h2>
       <div class="feature-grid">
         <article class="card feature"><span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="5"/><path d="m14 14 5 5"/></svg></span><h3>Music Discovery</h3><p>Search for songs, albums, and artists, and browse charts and mixes.</p></article>
@@ -188,10 +187,10 @@
     <section class="wrap section vox-showcase" id="how-vox-works" aria-labelledby="tech-title">
       <h2 id="tech-title">How Vox Works.</h2>
       <div class="vox-map">
-        <ul class="vox-map-stack" aria-label="Code origins and Android adaptation">
+        <ul class="vox-map-stack" aria-label="Code origins and Android version">
           <li><strong><a href="https://github.com/grapedjuice/ytm-rs"><span class="project-name">ytm-rs</span> Source Code</a></strong><span>Original project by grapedjuice and contributors</span></li>
           <li><strong>Rust Player Code</strong><span>Music browsing and playback adapted from <span class="project-name">ytm-rs</span></span></li>
-          <li><strong>Android Adaptation</strong><span>Touch layouts, Android packaging, and media integration</span></li>
+          <li><strong>Android Version</strong><span>Touch layouts, Android packaging, and media integration</span></li>
         </ul>
         <svg class="map-lines map-lines-in" viewBox="0 0 100 300" preserveAspectRatio="none" aria-hidden="true">
           <path d="M0 50 C54 50 50 150 100 150" pathLength="100"/><path class="map-pulse" d="M0 50 C54 50 50 150 100 150" pathLength="100"/>
@@ -221,23 +220,6 @@
       </article>
     </section>
 
-    <section class="wrap section split" id="report" aria-labelledby="report-title">
-      <div><p class="eyebrow"><span></span> Support</p><h2 id="report-title">Report a Bug.</h2><p>Tell us what happened and what you were doing when it started. Reports go to the Vox team’s private inbox.</p></div>
-      <form action="/api/reports" method="post" class="card report-form" id="report-form">
-        <fieldset>
-          <legend class="sr-only">Bug report details</legend>
-          <label>Summary <input name="title" required maxlength="150" placeholder="Music stops when the screen locks"></label>
-          <label>What happened? <textarea name="description" required maxlength="4000" rows="3" placeholder="Describe the issue and what you expected."></textarea></label>
-          <label>Steps to reproduce <small>Optional</small><textarea name="steps_to_reproduce" maxlength="2000" rows="3"></textarea></label>
-          <div class="form-row"><label>Vox version <input name="app_version" required maxlength="32" placeholder="e.g. 0.4.0"></label><label>Android version <input name="android_version" required maxlength="32" placeholder="e.g. Android 14"></label></div>
-          <label>Phone model <input name="device_model" required maxlength="100" placeholder="e.g. Pixel 7"></label>
-          <label>Contact email <small>Optional</small><input name="contact_email" type="email" maxlength="254" autocomplete="email"></label>
-          <button class="button primary" type="submit">Send report</button>
-          <p id="report-status" class="form-status" role="status"></p>
-        </fieldset>
-      </form>
-    </section>
-
     <section class="wrap section split" id="faq" aria-labelledby="faq-title">
       <div><p class="eyebrow"><span></span> FAQ</p><h2 id="faq-title">Good to Know.</h2></div>
       <div class="faq-list">
@@ -246,10 +228,32 @@
         <details><summary>Where can I follow development?</summary><p>See <a href="https://github.com/kinozxcc0/Vox">Vox on GitHub</a> for Android updates. Join the <a href="https://discord.gg/wj9ycNgHV6"><span class="project-name">ytm-rs</span> Discord</a> for the upstream project’s community.</p></details>
       </div>
     </section>
+    <section class="wrap section report-section" id="report" aria-labelledby="report-title">
+      <header class="report-heading">
+        <h2 id="report-title">Report a Bug</h2>
+        <p>Tell us what happened. Your report goes to the Vox team’s private inbox.</p>
+      </header>
+      <form action="/api/reports" method="post" class="card report-form" id="report-form">
+        <fieldset>
+          <legend class="sr-only">Bug report details</legend>
+          <label class="report-wide">Summary <input name="title" required maxlength="150" placeholder="Music stops when the screen locks"></label>
+          <label class="report-wide">What happened? <textarea name="description" required maxlength="4000" rows="2" placeholder="Describe the issue and what you expected."></textarea></label>
+          <label>Vox Version <input name="app_version" required maxlength="32" placeholder="e.g. 1.6.2"></label>
+          <label>Android Version <input name="android_version" required maxlength="32" placeholder="e.g. Android 14"></label>
+          <label>Phone Model <input name="device_model" required maxlength="100" placeholder="e.g. Pixel 7"></label>
+          <label>Contact Email <small>(optional)</small><input name="contact_email" type="email" maxlength="254" autocomplete="email"></label>
+          <label class="report-wide">Steps to Reproduce <small>(optional)</small><textarea name="steps_to_reproduce" maxlength="2000" rows="2"></textarea></label>
+          <div class="report-wide report-submit">
+            <button class="button primary" type="submit">Send Report</button>
+            <p id="report-status" class="form-status" role="status"></p>
+          </div>
+        </fieldset>
+      </form>
+    </section>
   </main>
   <footer class="wrap footer">
-    <div><a class="brand" href="/"><img src="/assets/vox.webp" width="28" height="28" alt=""> Vox</a><p>Android adaptation of <a href="https://github.com/grapedjuice/ytm-rs"><span class="project-name">ytm-rs</span></a> by <a href="https://github.com/grapedjuice">grapedjuice</a> and contributors.</p></div>
-    <div class="footer-links"><a href="#report">Report a Bug</a><a href="https://github.com/kinozxcc0/Vox/releases">Releases and Source</a><a href="https://github.com/grapedjuice/ytm-rs/blob/main/LICENSE">Upstream License</a><a href="https://discord.gg/wj9ycNgHV6"><span class="project-name">ytm-rs</span> Discord</a><a href="https://github.com/kinozxcc0/Vox">Vox GitHub</a></div>
+    <div><a class="brand" href="/"><img src="/assets/vox.webp" width="28" height="28" alt=""> Vox</a><p>Android version of <a href="https://github.com/grapedjuice/ytm-rs"><span class="project-name">ytm-rs</span></a> by <a href="https://github.com/grapedjuice">grapedjuice</a> and contributors.</p></div>
+    <div class="footer-links"><a href="https://github.com/kinozxcc0/Vox/releases">Releases and Source</a><a href="https://github.com/grapedjuice/ytm-rs/blob/main/LICENSE">Upstream License</a><a href="https://discord.gg/wj9ycNgHV6"><span class="project-name">ytm-rs</span> Discord</a><a href="https://github.com/kinozxcc0/Vox">Vox GitHub</a></div>
   </footer>
 </body>
 </html>
