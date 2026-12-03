@@ -39,8 +39,25 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         }
         direction
     });
+    let visit_id = motion_id.with("visit");
+    let (visit, entering, library_direction) = ui.data_mut(|data| {
+        let (last, count) = data.get_temp::<(Page, u64)>(visit_id).unwrap_or((app.page.clone(), 0));
+        let entering = last != app.page;
+        let direction = if entering && matches!(&last, Page::Library(_)) {
+            match &app.page {
+                Page::Library(LibTab::Saved) => -1_i8,
+                Page::Library(_) => 1_i8,
+                _ => 0_i8,
+            }
+        } else { 0 };
+        let motion = visit_id.with("library");
+        if entering { data.insert_temp(motion, direction); }
+        let count = count + u64::from(entering);
+        data.insert_temp(visit_id, (app.page.clone(), count));
+        (count, entering, data.get_temp::<i8>(motion).unwrap_or(0))
+    });
     let horizontal = mobile && direction != 0 && tab.is_some();
-    let t = if theme::anim_off() || (mobile && !horizontal) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
+    let t = if theme::anim_off() || (mobile && !horizontal && library_direction == 0) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
     let rise = if mobile { 0.0 } else { app.look().app.page_rise_px * (1.0 - t) };
     if rise > 0.0 {
         ui.add_space(rise);
@@ -58,10 +75,24 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     }
     // Each page (each album, each search) keeps its own scroll position.
     // A search's Show all too, so closing it goes back to where the results were.
+    let position_id = motion_id.with(("offset", &page, app.search_all_shown()));
     let mut area = egui::ScrollArea::vertical().scroll_bar_visibility(crate::ui::scrollbar_visibility()).id_salt(("page", &page, app.search_all_shown())).auto_shrink(false);
     if cfg!(target_os = "android") {
         use egui::scroll_area::{DragScroll, ScrollSource};
-        area = area.scroll_source(ScrollSource { drag: DragScroll::Always, ..ScrollSource::default() });
+        let sideways = super::widgets::page_horizontal_gesture(ui);
+        let lock_id = visit_id.with("axis");
+        let (was_sideways, generation) = ui.data_mut(|data| {
+            let (previous, generation) = data.get_temp::<(bool, u64)>(lock_id).unwrap_or_default();
+            let generation = generation + u64::from(previous != sideways);
+            data.insert_temp(lock_id, (sideways, generation));
+            (previous, generation)
+        });
+        area = area.id_salt(("mobile-page", &page, visit, generation, app.search_all_shown()))
+            .scroll_source(ScrollSource { drag: if sideways { DragScroll::Never } else { DragScroll::Always }, ..ScrollSource::default() });
+        if entering || sideways || was_sideways != sideways {
+            let y = ui.data(|data| data.get_temp::<f32>(position_id).unwrap_or_default());
+            area = area.vertical_scroll_offset(y);
+        }
     }
     // At the window's right edge: clear of where it resizes the window.
     ui.spacing_mut().scroll.bar_outer_margin += super::titlebar::edge_inset();
@@ -71,7 +102,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     }
     let clip = ui.clip_rect();
     let viewport = ui.available_rect_before_wrap();
-    let offset = if horizontal { f32::from(direction) * viewport.width() * (1.0 - t) } else { 0.0 };
+    let offset = if horizontal { f32::from(direction) * viewport.width() * (1.0 - t) } else if mobile && library_direction > 0 { viewport.width() * 0.25 * (1.0 - t) } else { 0.0 };
     let mut content = ui.new_child(egui::UiBuilder::new().max_rect(viewport.translate(vec2(offset, 0.0))));
     content.set_clip_rect(clip);
     let out = area.show(&mut content, |ui| {
@@ -94,6 +125,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     });
     ui.advance_cursor_after_rect(viewport);
     app.page_scrolled = out.state.clamped_offset().y;
+    if mobile { ui.data_mut(|data| data.insert_temp(position_id, app.page_scrolled)); }
     selection_bar(app, ui.ctx(), &page, out.inner_rect);
     // Infinite scroll on home: fetch the next shelves when nearing the bottom.
     if page == Page::Home {
@@ -2443,7 +2475,7 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
                 if pill(ui, "Install permission", None, false).clicked() {
                     super::android_google::call_activity("openVoxInstallPermission", None);
                 }
-                if pill(ui, "What's New", None, false).clicked() {
+                if pill(ui, "Check for updates", None, false).clicked() {
                     super::android_google::call_activity("showVoxWhatsNew", None);
                 }
             });

@@ -1237,7 +1237,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
 
 pub(super) const MOBILE_NAV_HEIGHT: f32 = 62.0;
 pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 72.0;
-pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = MOBILE_PLAYER_HEIGHT;
+pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = 154.0;
 
 pub(super) fn compact_android(ctx: &egui::Context) -> bool {
     cfg!(target_os = "android") && ctx.content_rect().width() < crate::MIN_SIZE[0]
@@ -1259,7 +1259,7 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
             matches!(&app.page, Page::Library(tab) if *tab != LibTab::History)),
     ];
     let rect = rect.shrink2(vec2(8.0, 3.0));
-    ui.painter().rect_filled(rect, 14.0, theme::panel(0.70));
+    ui.painter().rect_filled(rect, 14.0, theme::panel(0.47));
     ui.painter().rect_stroke(rect, 14.0, egui::Stroke::new(1.0, theme::glass(0.09)), egui::StrokeKind::Inside);
     let swipe_id = ui.scope_id().with("nav-swipe");
     let mut swipe = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2)>(swipe_id));
@@ -1310,13 +1310,17 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
 }
 
 pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
+    if app.np_open {
+        super::nowplaying::mobile_controls(app, ui);
+        return;
+    }
     if app.current().is_none() { return; }
     let rect = ui.max_rect();
     let row = Rect::from_min_max(
         rect.min + vec2(10.0, 4.0),
         pos2(rect.right() - 10.0, rect.top() + MOBILE_PLAYER_HEIGHT - 4.0),
     );
-    ui.painter().rect_filled(row, 14.0, theme::panel(if app.np_open { 0.58 } else { 0.50 }));
+    ui.painter().rect_filled(row, 14.0, theme::panel(0.42));
     ui.painter().rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
 
     let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));

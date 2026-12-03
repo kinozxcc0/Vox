@@ -1,7 +1,6 @@
 package com.example.ytmandroid
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -33,10 +32,11 @@ internal object VoxUpdater {
     private var lastCheck = -900_000L
     private var busy = false
     private var committing = false
-    private var offeredSettings = false
+    private var queuedUpdate: Update? = null
+    private var skippedCode = 0L
     private var notesDialog: android.app.Dialog? = null
     private var pendingConfirmation: Intent? = null
-    private data class Update(val tag: String, val code: Long, val sha256: String)
+    private data class Update(val tag: String, val code: Long, val sha256: String, val notes: List<String>)
 
     private val tick = object : Runnable {
         override fun run() {
@@ -49,7 +49,12 @@ internal object VoxUpdater {
 
     fun resume(screen: Activity) {
         activity = screen
-        showWhatsNew(screen, automatic = true)
+        if (screen.packageManager.canRequestPackageInstalls()) {
+            queuedUpdate?.let { update ->
+                queuedUpdate = null
+                install(screen, update)
+            }
+        }
         pendingConfirmation?.let { showConfirmation(screen, it) }
         ui.removeCallbacks(tick)
         ui.postDelayed(tick, 1800L)
@@ -61,7 +66,7 @@ internal object VoxUpdater {
 
     fun setEnabled(screen: Activity, enabled: Boolean) {
         prefs(screen).edit().putBoolean("auto-update", enabled).apply()
-        if (!enabled) return
+        if (!enabled) { queuedUpdate = null; return }
         lastCheck = -900_000L
         if (!screen.packageManager.canRequestPackageInstalls()) {
             openInstallSettings(screen)
@@ -77,29 +82,16 @@ internal object VoxUpdater {
 
     fun openInstallSettings(screen: Activity) {
         val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${screen.packageName}"))
-        runCatching { screen.startActivity(intent) }
+        runCatching { screen.startActivity(intent) }.onFailure {
+            queuedUpdate = null
+            message(screen, "Open Install unknown apps in Android Settings and allow Vox.")
+        }
     }
 
-    fun showWhatsNew(screen: Activity, automatic: Boolean = false) {
+    private fun showWhatsNew(screen: Activity, update: Update) {
         if (notesDialog?.isShowing == true || screen.isFinishing || screen.isDestroyed) return
-        val preferences = prefs(screen)
-        val installed = screen.packageManager.getPackageInfo(screen.packageName, 0)
-        val code = versionCode(installed)
-        val lastSeen = preferences.getLong("seen-version", 0)
-        val completed = preferences.getLong("target", 0) == code
-        val upgraded = lastSeen in 1L until code ||
-            (lastSeen == 0L && installed.lastUpdateTime > installed.firstInstallTime)
-        if (automatic && !completed && !upgraded) {
-            if (lastSeen == 0L) preferences.edit().putLong("seen-version", code).apply()
-            return
-        }
-        val updatedAutomatically = completed && preferences.getBoolean("automatic", false)
-        val version = installed.versionName.orEmpty()
-        val changes = runCatching {
-            screen.assets.open("vox-whats-new.txt").bufferedReader().useLines { lines ->
-                lines.map(String::trim).filter(String::isNotEmpty).take(12).toList()
-            }
-        }.getOrDefault(emptyList())
+        val version = update.tag.removePrefix("v")
+        val changes = update.notes
         val density = screen.resources.displayMetrics.density
         fun dp(value: Int) = (value * density).toInt()
         fun surface(fill: Int, radius: Int) = android.graphics.drawable.GradientDrawable().apply {
@@ -118,31 +110,24 @@ internal object VoxUpdater {
             setTextColor(if (strong) white else 0xFFE0E6F3.toInt())
             if (strong) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        card.addView(label(if (automatic) "Welcome to Vox $version" else "Vox $version", 23f, true))
-        if (updatedAutomatically) card.addView(label("Vox was updated automatically.", 14f).apply {
-            setPadding(0, dp(8), 0, 0)
-        })
-        card.addView(label("What's New", 17f, true).apply { setPadding(0, dp(18), 0, dp(8)) })
-        val body = label(changes.joinToString("\n\n") { "• $it" }, 15f)
+        card.addView(label("Vox $version is now available", 22f, true))
         card.addView(android.widget.ScrollView(screen).apply {
-            addView(body)
-        }, android.widget.LinearLayout.LayoutParams(-1, minOf(dp(220),
-            maxOf(dp(92), dp(changes.size * 43)))))
+            addView(label(changes.joinToString("\n\n") { "• $it" }, 15f))
+        }, android.widget.LinearLayout.LayoutParams(-1, minOf(dp(220), maxOf(dp(56), dp(changes.size * 44)))))
         val dialog = android.app.Dialog(screen).apply { setOwnerActivity(screen) }
-        val button = android.widget.Button(screen).apply {
-            text = "Continue"
-            isAllCaps = false
-            setTextColor(white)
-            background = surface(0xFF36558B.toInt(), 20)
-            setOnClickListener {
-                preferences.edit().putLong("seen-version", code).remove("target").remove("automatic").apply()
-                dialog.dismiss()
-            }
+        val actions = android.widget.LinearLayout(screen).apply { gravity = android.view.Gravity.CENTER }
+        fun action(title: String, color: Int, run: () -> Unit) {
+            actions.addView(android.widget.Button(screen).apply {
+                text = title
+                isAllCaps = false
+                setTextColor(white)
+                background = surface(color, 18)
+                setOnClickListener { dialog.dismiss(); run() }
+            }, android.widget.LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
         }
-        card.addView(button, android.widget.LinearLayout.LayoutParams(dp(132), dp(46)).apply {
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-            topMargin = dp(16)
-        })
+        action("Skip for now", 0xFF292E44.toInt()) { skippedCode = update.code }
+        action("Update", 0xFF36558B.toInt()) { requestInstall(screen, update) }
+        card.addView(actions)
         dialog.setContentView(card)
         dialog.setOnDismissListener { if (notesDialog === dialog) notesDialog = null }
         dialog.setCanceledOnTouchOutside(false)
@@ -161,67 +146,86 @@ internal object VoxUpdater {
         ui.removeCallbacks(tick)
     }
 
-    private fun check(screen: Activity) {
-        if (!isEnabled(screen) || notesDialog?.isShowing == true) return
-        if (busy || committing || pendingConfirmation != null || VoxPlaybackService.updateWouldInterruptPlayback()) return
+    fun checkNow(screen: Activity) {
+        skippedCode = 0
+        queuedUpdate = null
+        lastCheck = -900_000L
+        check(screen, manual = true)
+    }
+
+    private fun check(screen: Activity, manual: Boolean = false) {
+        if ((!manual && !isEnabled(screen)) || notesDialog?.isShowing == true ||
+            busy || committing || (queuedUpdate != null && !manual) || pendingConfirmation != null) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastCheck < 900_000L) return
+        if (!manual && now - lastCheck < 900_000L) return
         lastCheck = now
-        val context = screen.applicationContext
         busy = true
         worker.execute {
-            val update = runCatching { readUpdate() }.getOrNull()
-            val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+            val found = runCatching { readUpdate() }
             ui.post {
                 busy = false
                 val current = activity ?: return@post
-                if (!isEnabled(current) || update == null || update.code <= versionCode(installed)) return@post
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    if (!offeredSettings) {
-                        offeredSettings = true
-                        AlertDialog.Builder(current)
-                            .setTitle("Allow Vox updates")
-                            .setMessage("To install future Vox updates from GitHub, allow installs from Vox in Android Settings.")
-                            .setNegativeButton("Later", null)
-                            .setPositiveButton("Open Settings") { _, _ ->
-                                lastCheck = -900_000L
-                                openInstallSettings(current)
-                            }.show()
-                    }
-                    return@post
+                if (!manual && !isEnabled(current)) return@post
+                val update = found.getOrNull()
+                val installed = current.packageManager.getPackageInfo(current.packageName, 0)
+                if (update != null && update.code > versionCode(installed) && update.code != skippedCode) {
+                    showWhatsNew(current, update)
+                } else if (manual) {
+                    message(current, if (found.isSuccess) "Vox is up to date." else "Could not check for an update. Try again.")
                 }
-                busy = true
-                worker.execute {
-                    val apk = runCatching { downloadVerified(context, update) }.getOrNull()
-                    ui.post staged@{
-                        busy = false
-                        if (apk == null) return@staged
-                        if (activity == null || !isEnabled(context) || VoxPlaybackService.updateWouldInterruptPlayback()) {
-                            apk.delete()
-                            lastCheck = -900_000L
-                            return@staged
-                        }
-                        committing = true
-                        val installer = context.packageManager.packageInstaller
-                        worker.execute {
-                            val sid = runCatching { prepareSession(context, installer, apk) }.getOrNull()
-                            apk.delete()
-                            ui.post {
-                                if (sid == null) {
-                                    committing = false
-                                } else if (activity == null || !isEnabled(context) || VoxPlaybackService.updateWouldInterruptPlayback()) {
-                                    runCatching { installer.abandonSession(sid) }
-                                    committing = false
-                                    lastCheck = -900_000L
-                                } else {
-                                    runCatching { commitSession(context, installer, sid, update) }.onFailure {
-                                        runCatching { installer.abandonSession(sid) }
-                                        context.getSharedPreferences("vox-updater", Context.MODE_PRIVATE).edit().remove("target").remove("automatic").apply()
-                                        committing = false
-                                    }
-                                }
-                            }
-                        }
+            }
+        }
+    }
+
+    private fun requestInstall(screen: Activity, update: Update) {
+        if (!screen.packageManager.canRequestPackageInstalls()) {
+            queuedUpdate = update
+            openInstallSettings(screen)
+            return
+        }
+        install(screen, update)
+    }
+
+    private fun message(context: Context, copy: String) =
+        android.widget.Toast.makeText(context, copy, android.widget.Toast.LENGTH_LONG).show()
+
+    private fun progress(context: Context, percent: Int?, done: Boolean = false) {
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val channel = "vox-update-download"
+        if (done) { manager.cancel(9912); return }
+        if (!manager.areNotificationsEnabled()) return
+        manager.createNotificationChannel(android.app.NotificationChannel(channel, "Vox updates", android.app.NotificationManager.IMPORTANCE_LOW))
+        val notification = android.app.Notification.Builder(context, channel)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Downloading Vox update")
+            .setOnlyAlertOnce(true).setOngoing(true)
+            .setProgress(100, percent ?: 0, percent == null).build()
+        runCatching { manager.notify(9912, notification) }
+    }
+
+    private fun install(screen: Activity, update: Update) {
+        if (busy || committing) return
+        busy = true
+        val context = screen.applicationContext
+        progress(context, null)
+        worker.execute {
+            val installer = context.packageManager.packageInstaller
+            val ready = runCatching {
+                val apk = downloadVerified(context, update)
+                try { prepareSession(context, installer, apk) } finally { apk.delete() }
+            }
+            ui.post {
+                busy = false
+                progress(context, null, done = true)
+                val session = ready.getOrNull()
+                if (session == null) {
+                    message(context, "Vox could not download or verify the update.")
+                } else {
+                    committing = true
+                    runCatching { commitSession(context, installer, session, update) }.onFailure {
+                        committing = false
+                        runCatching { installer.abandonSession(session) }
+                        message(context, "Android could not start the Vox update.")
                     }
                 }
             }
@@ -230,14 +234,16 @@ internal object VoxUpdater {
 
     private fun readUpdate(): Update {
         val metadata = connection("$RELEASES/latest/download/vox-update.json") { stream ->
-            val bytes = stream.readNBytesCompat(4097)
-            require(bytes.size <= 4096)
+            val bytes = stream.readNBytesCompat(16385)
+            require(bytes.size <= 16384)
             JSONObject(bytes.toString(Charsets.UTF_8).trimStart('\uFEFF'))
         }
         val tag = metadata.getString("tag")
         val hash = metadata.getString("sha256")
         require(tag.matches(Regex("v[0-9]+\\.[0-9]+\\.[0-9]+")) && hash.matches(Regex("[a-fA-F0-9]{64}")))
-        return Update(tag, metadata.getLong("versionCode"), hash)
+        val notes = metadata.optJSONArray("notes")
+        return Update(tag, metadata.getLong("versionCode"), hash,
+            (0 until minOf(notes?.length() ?: 0, 12)).mapNotNull { notes?.optString(it)?.take(400) }.filter { it.isNotBlank() })
     }
 
     private fun InputStream.readNBytesCompat(limit: Int): ByteArray {
@@ -251,12 +257,12 @@ internal object VoxUpdater {
         return bytes.copyOf(length)
     }
 
-    private fun <T> connection(address: String, read: (InputStream) -> T): T {
+    private fun <T> connection(address: String, onLength: (Long) -> Unit = {}, read: (InputStream) -> T): T {
         val conn = URL(address).openConnection() as javax.net.ssl.HttpsURLConnection
         conn.connectTimeout = 15_000
         conn.readTimeout = 20_000
         try {
-            return conn.inputStream.use(read)
+            return conn.inputStream.use { stream -> onLength(conn.contentLengthLong); read(stream) }
         } finally {
             conn.disconnect()
         }
@@ -266,7 +272,11 @@ internal object VoxUpdater {
         val apk = File.createTempFile("vox-update-", ".apk", context.cacheDir)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            connection("$RELEASES/download/${update.tag}/Vox.apk") { stream ->
+            var downloadLength = -1L
+            var reported = 0L
+            connection("$RELEASES/download/${update.tag}/Vox.apk", onLength = { totalBytes ->
+                downloadLength = totalBytes
+            }) { stream ->
                 apk.outputStream().use { output ->
                     val buffer = ByteArray(64 * 1024)
                     var total = 0L
@@ -277,6 +287,10 @@ internal object VoxUpdater {
                         require(total <= MAX_APK_BYTES)
                         digest.update(buffer, 0, length)
                         output.write(buffer, 0, length)
+                        if (downloadLength > 0 && total - reported >= 256 * 1024) {
+                            reported = total
+                            progress(context, (100 * total / downloadLength).toInt().coerceIn(0, 100))
+                        }
                     }
                 }
             }
@@ -332,7 +346,6 @@ internal object VoxUpdater {
     }
 
     private fun showConfirmation(screen: Activity, intent: Intent) {
-        if (!isEnabled(screen) || VoxPlaybackService.updateWouldInterruptPlayback()) return
         if (runCatching { screen.startActivity(intent) }.isSuccess) pendingConfirmation = null
     }
 
@@ -346,7 +359,10 @@ internal object VoxUpdater {
             activity?.let { screen -> pendingConfirmation?.let { showConfirmation(screen, it) } }
         } else {
             pendingConfirmation = null
-            if (status != PackageInstaller.STATUS_SUCCESS) prefs.edit().remove("target").remove("automatic").apply()
+            if (status != PackageInstaller.STATUS_SUCCESS) {
+                prefs.edit().remove("target").remove("automatic").apply()
+                message(context, "The Vox update was not installed.")
+            }
         }
         committing = status == PackageInstaller.STATUS_PENDING_USER_ACTION
     }

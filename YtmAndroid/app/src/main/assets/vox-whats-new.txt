@@ -1,5 +1,6 @@
-A new five-second cold start reveals the Vox logo with synchronized sound effects.
-Now Playing opens on artwork, with a translucent player and Lyrics and Queue controls at the top.
-Home, Explore, and Library slide sideways. Vertical scrolling continues over album and artist shelves.
-Library has a Playlists shortcut and working album removal. Profile photos are circular.
-Settings includes Auto-update and What's New. The release notes appear after the Vox opening animation.
+Now Playing has rounded square artwork, centered Lyrics and Queue tabs, and shared playback controls.
+The player menu slides up and can be dismissed with a downward swipe.
+Library transitions and translucent player and navigation surfaces.
+Home keeps its scroll position and separates sideways album swipes from vertical page scrolling.
+A new update prompt shows release notes and download progress on Android 10 and newer.
+The five-second Vox logo splash uses a separate window so it appears over the player.
