@@ -1108,7 +1108,11 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
             {
                 acts.push(Action::RemoveSavedAlbum(c.clone()));
             }
-            if !saved_album && menu_action(ui, None, crate::tr!("settings-open")) {
+            if cfg!(target_os = "android") && matches!(t, Target::Album(_) | Target::Playlist(_)) {
+                if menu_action(ui, Some(icon::LIST_PLUS), crate::tr!("ui-add-playlist")) {
+                    acts.push(Action::AddCollectionToPlaylist(t.clone()));
+                }
+            } else if !saved_album && menu_action(ui, None, crate::tr!("settings-open")) {
                 acts.push(Action::Open(t.clone()));
             }
             if matches!(t, Target::Album(_) | Target::Playlist(_)) && menu_action(ui, Some(icon::DOWNLOAD), crate::tr!("settings-download")) {
@@ -1295,7 +1299,7 @@ fn menu_row(ui: &mut Ui, glyph: Option<char>, label: &str, arrow: bool, unlike: 
     } else if arrow {
         ui.painter().text(pos2(icon_x, rect.center().y), Align2::CENTER_CENTER, "↗", theme::semibold(17.0), color);
     }
-    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(14.0), theme::text());
+    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
     let activate = gesture.map_or_else(|| response.clicked(), |gesture| gesture.activate);
     if activate { ui.close(); }
     activate

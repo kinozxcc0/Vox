@@ -513,6 +513,13 @@ impl App {
                 }
             }
             // Unless something else was asked to play meanwhile; shuffled as last asked.
+            Resp::CollectionForPlaylist(tracks) => {
+                if tracks.is_empty() {
+                    self.toast(crate::tr!("nav-empty"));
+                } else {
+                    self.apply(Action::AddToPlaylist(tracks));
+                }
+            }
             Resp::PlayQueue { target, title, tracks } => {
                 if let Some((p, shuffled)) = &self.play_pending
                     && *p == target

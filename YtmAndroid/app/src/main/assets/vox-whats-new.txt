@@ -1,6 +1,5 @@
-Song menus use tighter spacing, show liked hearts in red, and slide down from where you release the handle.
-Library folders zoom and fade when you navigate. A larger cobweb marks empty folders.
-Scrolling uses lighter artwork shadows and gives gentle feedback when you pull past the edge.
-The seek knob settings apply to the Android mini-player and full player. Animated Background can pause a theme's moving backdrop.
-Update prompts have a neutral translucent background and keep Skip for now and Update visible.
-Cold-start sound uses a fallback player on supported devices. The Android Jam page has a shorter intro.
+Albums and playlists have larger covers, metadata underneath, and six evenly arranged controls.
+Artwork and Lyrics share one player menu with larger text.
+Now Playing artwork follows the same swipe animation as the mini-player.
+Album and playlist cards can add their tracks to a playlist.
+Vox uses Server in Android toasts and adds a louder normalization mode with peak limiting.

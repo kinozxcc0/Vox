@@ -1366,12 +1366,12 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     let editable = app.logged_in && !is_album && c.owned && !matches!(id, "LM" | "SE");
     let mobile = super::shell::compact_android(ui.ctx());
     let layout = if mobile {
-        egui::Layout::top_down(egui::Align::Min)
+        egui::Layout::top_down(egui::Align::Center)
     } else {
         egui::Layout::left_to_right(egui::Align::Min)
     };
     ui.with_layout(layout, |ui| {
-        let size = if mobile { (ui.available_width() * 0.56).min(232.0) } else { 232.0 };
+        let size = if mobile { (ui.available_width() * 0.88).min(380.0) } else { 232.0 };
         let (img, img_resp) = ui.allocate_exact_size(Vec2::splat(size), if editable { Sense::click() } else { Sense::hover() });
         let img = if look.app.header_art_hover != 1.0 { Rect::from_center_size(img.center(), img.size() * (1.0 + (look.app.header_art_hover - 1.0) * theme::anim_bool(ui.ctx(), "header-art-h", img_resp.hovered(), 0.2))) } else { img };
         let [sy, sb, sa] = look.app.header_art_shadow.unwrap_or([0.0, 40.0, 0.5]);
@@ -1420,6 +1420,72 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                 }
             });
             ui.add_space(16.0);
+            if mobile {
+                let target = if is_album { Target::Album(id.to_owned()) } else { Target::Playlist(id.to_owned()) };
+                let playing = widgets::active_state(ui, &target);
+                let selected = app.selection.on(&app.page);
+                let auto = matches!(id, "LM" | "SE");
+                #[cfg(target_os = "android")]
+                let saved = super::android_vox::saved(if is_album { "album" } else if c.is_show() { "podcast" } else { "playlist" }, &target);
+                #[cfg(not(target_os = "android"))]
+                let saved = false;
+                let download = if let Some((.., true)) = run { tr!("ui-stopping") }
+                    else if run.is_some() { "Cancel download" }
+                    else if downloaded { tr!("ui-downloaded") }
+                    else { tr!("settings-download") };
+                let controls = [
+                    (if playing == Some(true) { tr!("ui-pause") } else { tr!("ui-play") }, if playing == Some(true) { icon::PAUSE } else { icon::PLAY }, playing.is_some() || !tracks.is_empty()),
+                    (tr!("ui-shuffle"), icon::SHUFFLE, !tracks.is_empty()),
+                    (tr!("ui-radio"), icon::RADIO, !tracks.is_empty()),
+                    (if selected { tr!("ui-done") } else { tr!("ui-select") }, icon::LIST_CHECKS, !tracks.is_empty()),
+                    ("Vox Library", if saved { icon::CHECK } else { icon::LIST_PLUS }, !auto),
+                    (download, if downloaded { icon::CHECK } else if run.is_some() { icon::X } else { icon::DOWNLOAD }, run.is_some_and(|(_, _, cancelled)| !cancelled) || run.is_none() && !downloaded && !tracks.is_empty()),
+                ];
+                let gap = 6.0;
+                let width = ((full - gap * 2.0) / 3.0).floor().max(1.0);
+                for (row, group) in controls.chunks(3).enumerate() {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = gap;
+                        for (col, &(label, glyph, enabled)) in group.iter().enumerate() {
+                            let index = row * 3 + col;
+                            let (rect, response) = ui.allocate_exact_size(vec2(width, 46.0), if enabled { Sense::click() } else { Sense::hover() });
+                            let response = widgets::named(response, label).on_hover_text(label);
+                            let (fill, ink) = if index == 0 && enabled {
+                                (theme::text(), theme::on_text())
+                            } else {
+                                (theme::glass(if response.hovered() && enabled { 0.20 } else { 0.12 }),
+                                 if enabled { theme::text() } else { theme::text_dim() })
+                            };
+                            ui.painter().rect_filled(rect, 14.0, fill);
+                            widgets::icon_at(ui, rect.center() - vec2(0.0, 8.0), glyph, 16.0, ink);
+                            let text = widgets::galley(ui, label, theme::semibold(12.0), ink, (width - 8.0).max(1.0));
+                            ui.painter().galley(pos2(rect.center().x - text.size().x * 0.5, rect.top() + 25.0), text, ink);
+                            if enabled && response.clicked() {
+                                match index {
+                                    0 if playing.is_some() => acts.push(Action::TogglePlay),
+                                    0 => acts.push(play_all(&app.find, &app.page, tracks)),
+                                    1 => acts.push(Action::Shuffle(tracks.clone())),
+                                    2 => {
+                                        if let Some(first) = tracks.first() {
+                                            acts.push(Action::Radio(first.clone()));
+                                        }
+                                    }
+                                    3 if selected => app.selection.clear(),
+                                    3 => app.selection.start(&app.page),
+                                    4 => acts.push(Action::SaveCollection(id.to_owned(), !saved)),
+                                    5 if run.is_some() => acts.push(Action::CancelDownload(id.to_owned())),
+                                    5 => acts.push(Action::DownloadMany(Some(target.clone()), c.title.clone(), o.complete.then(|| tracks.clone()))),
+                                    _ => {}
+                                }
+                            }
+                        }
+                    });
+                    ui.add_space(5.0);
+                }
+                ui.add_space(8.0);
+                find_tools(ui, &mut app.find, &mut app.selection, &app.page, tracks, &c.sorts, busy, sorting, acts, false);
+                return;
+            }
             // The most these buttons take (Save to library's the widest); below that, the
             // find box takes a line of its own.
             const BUTTONS_W: f32 = 820.0;
@@ -1440,9 +1506,6 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                         && pill(ui, crate::tr!("ui-radio"), Some(icon::RADIO), false).clicked() {
                             acts.push(Action::Radio(first.clone()));
                         }
-                    if mobile && !tracks.is_empty() {
-                        ui.end_row();
-                    }
                     if !tracks.is_empty() {
                         select_pill(ui, selection, page);
                     }
@@ -1488,12 +1551,6 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                     }
                     // Only your own playlists can be edited or deleted (mixes and others' playlists can't).
                     let own = app.logged_in && !auto && !is_album && c.owned;
-                    if mobile && !tracks.is_empty() && !auto {
-                        ui.end_row();
-                    }
-                    if mobile && is_album {
-                        return;
-                    }
                     let more = widgets::more_pill(ui, crate::tr!("ui-more-options"));
                     widgets::menu_popup(&more).show(|ui| {
                         widgets::menu_body(ui, 190.0);
@@ -4948,6 +5005,7 @@ fn normalization_desc(app: &App) -> String {
         Normalize::Off => return tr!("settings-normalization-off-desc").to_owned(),
         Normalize::Normal => tr!("settings-normalization-normal-desc"),
         Normalize::Quiet => tr!("settings-normalization-quiet-desc"),
+        Normalize::Loud => "Targets 3 dB above Normal, with a peak limiter.",
     };
     match (app.current().is_some(), super::shell::normalization_note(app)) {
         (true, Some(note)) => format!("{what} {note}"),

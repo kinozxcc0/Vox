@@ -90,11 +90,13 @@ pub(super) fn mobile_transition(ctx: &egui::Context) -> f32 {
     if theme::anim_off() {
         return 0.0;
     }
-    let live = egui::Id::unique(("swipe", "mobile-bar"));
-    if let Some(swipe) = ctx.data(|d| d.get_temp::<Swipe>(live))
-        && swipe.start.is_some() && !swipe.taken
-    {
-        return swipe.offset;
+    for key in ["mobile-artwork", "mobile-bar"] {
+        let live = egui::Id::unique(("swipe", key));
+        if let Some(swipe) = ctx.data(|d| d.get_temp::<Swipe>(live))
+            && swipe.start.is_some() && !swipe.taken
+        {
+            return swipe.offset;
+        }
     }
     let id = egui::Id::unique("mobile-song-transition");
     let now = ctx.input(|input| input.time);
