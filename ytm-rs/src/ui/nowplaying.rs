@@ -2076,14 +2076,16 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
     widgets::linked_text(ui, pos2(rect.left() + 28.0, rect.top() + 50.0), &line, &track.artists, theme::regular(15.0), theme::text_dim(), text_w, &mut app.actions);
 
     let (pos, total) = song_times(app, track);
-    let line_y = rect.bottom() - 66.0;
+    let stacked = touch && rect.width() < 520.0;
+    let line_y = rect.bottom() - if stacked { 106.0 } else { 66.0 };
     let hit = Rect::from_min_max(pos2(rect.left() + 20.0, line_y - 8.0), pos2(rect.right() - 20.0, line_y + 8.0));
     let accent = app.accent_color();
     seek_line(app, ui, hit, ui.scope_id().with("video-full-seek"), (pos, total), accent);
 
     // The buttons under it: playing and the volume on the left, the rest on the right.
     let row = Rect::from_min_max(pos2(rect.left() + 12.0, line_y + 10.0), pos2(rect.right() - 12.0, rect.bottom() - 6.0));
-    let mut left = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::left_to_right(egui::Align::Center)));
+    let left_row = if stacked { row.with_max_y(row.center().y) } else { row };
+    let mut left = ui.new_child(egui::UiBuilder::new().max_rect(left_row).layout(egui::Layout::left_to_right(egui::Align::Center)));
     left.spacing_mut().item_spacing.x = 2.0;
     if icon_button(&mut left, icon::SKIP_BACK, 20.0, crate::tr!("ui-previous"), false).clicked() {
         app.prev();
@@ -2100,7 +2102,8 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
     if icon_button(&mut left, vglyph, 19.0, if vol > 0.0 { crate::tr!("ui-mute") } else { crate::tr!("ui-unmute") }, false).clicked() {
         super::mini::toggle_mute(app, &left);
     }
-    let (slider, _) = left.allocate_exact_size(vec2(90.0, 20.0), Sense::hover());
+    let slider_width = if stacked { (row.width() - 254.0).clamp(24.0, 65.0) } else { 90.0 };
+    let (slider, _) = left.allocate_exact_size(vec2(slider_width, 20.0), Sense::hover());
     super::shell::volume_slider(app, &mut left, slider, "video-full-vol");
     left.add_space(14.0);
     if total > 0.0 {
@@ -2111,7 +2114,8 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
         let (r, _) = left.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
         widgets::time_toggle(&left, r, r.min, g, [Color32::WHITE; 2], &mut app.time_left);
     }
-    let mut right = ui.new_child(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    let right_row = if stacked { row.with_min_y(row.center().y) } else { row };
+    let mut right = ui.new_child(egui::UiBuilder::new().max_rect(right_row).layout(egui::Layout::right_to_left(egui::Align::Center)));
     right.spacing_mut().item_spacing.x = 2.0;
     if icon_button(&mut right, icon::SHRINK, 20.0, &crate::tr!("player-with-shortcut", action = crate::tr!("player-exit-full-screen"), key = crate::tr!("settings-esc")), false).clicked() {
         app.set_fullscreen(&ctx, false);

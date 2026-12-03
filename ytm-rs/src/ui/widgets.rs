@@ -1106,7 +1106,7 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
             #[cfg(target_os = "android")]
             let removable = match t {
                     Target::Album(_) if super::android_vox::saved("album", t) => Some(("album", "Remove Album")),
-                    Target::Playlist(_) if super::android_vox::saved("playlist", t) => Some(("playlist", "Remove from Vox Library")),
+                    Target::Playlist(_) if super::android_vox::saved("playlist", t) => Some(("playlist", "Remove Album")),
                     _ => None,
             };
             if let Some((kind, label)) = removable {
@@ -1304,7 +1304,11 @@ fn menu_row(ui: &mut Ui, glyph: Option<char>, label: &str, arrow: bool, unlike: 
     } else if arrow {
         ui.painter().text(pos2(icon_x, rect.center().y), Align2::CENTER_CENTER, "↗", theme::semibold(17.0), color);
     }
-    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 17.0 } else { 14.0 }), theme::text());
+    let size = if cfg!(target_os = "android") { 17.0 } else { 14.0 };
+    let text_right = if m.icon_right { icon_x - 12.0 } else { rect.right() - 8.0 };
+    let text = galley(ui, label, theme::regular(size), theme::text(), (text_right - text_x).max(1.0));
+    let pos = pos2(text_x, rect.center().y - text.size().y * 0.5);
+    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).galley(pos, text, theme::text());
     let activate = gesture.map_or_else(|| response.clicked(), |gesture| gesture.activate);
     if activate { ui.close(); }
     activate
@@ -1361,16 +1365,15 @@ pub fn song_actions(ui: &mut Ui, t: &Track, liked: bool, remove: Option<usize>, 
 pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Action>) {
     let gap = 2.0;
     let mobile = cfg!(target_os = "android");
-    let columns = if mobile { 3.0 } else { 5.0 };
+    let columns = if mobile { 6.0 } else { 5.0 };
+    let height = if mobile { 48.0 } else { 36.0 };
+    let glyph_size = if mobile { 23.0 } else { 16.0 };
     let w = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor().max(1.0);
-    let (grid, _) = ui.allocate_exact_size(vec2(ui.available_width(), if mobile { 76.0 } else { 36.0 }), Sense::hover());
+    let (grid, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let mut index = 0;
     let mut cell = |ui: &mut Ui, label: &str| {
-        let second = mobile && index >= 3;
-        let column = if second { index - 3 } else { index };
-        let left = grid.left() + column as f32 * (w + gap);
-        let top = grid.top() + if second { 40.0 } else { 0.0 };
-        let r = Rect::from_min_size(pos2(left, top), vec2(w, 36.0));
+        let left = grid.left() + index as f32 * (w + gap);
+        let r = Rect::from_min_size(pos2(left, grid.top()), vec2(w, height));
         let resp = ui.interact(r, ui.scope_id().with(("song-action", index)), Sense::click());
         index += 1;
         let resp = named(resp, label).on_hover_text(label).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1386,13 +1389,13 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
     let like = if liked {
         let gesture = super::ratings::like_gesture(ui, &resp, super::ratings::rating_id(t), true, None);
         let ink = if mobile { theme::RED } else { color };
-        super::ratings::unlike_heart(ui, r.center(), 16.0, 1.0, ink, ink, gesture.progress);
+        super::ratings::unlike_heart(ui, r.center(), glyph_size, 1.0, ink, ink, gesture.progress);
         if gesture.hint {
             super::ratings::unlike_hint(ui, &resp);
         }
         gesture.activate
     } else {
-        icon_at(ui, r.center(), icon::HEART, 16.0, color);
+        icon_at(ui, r.center(), icon::HEART, glyph_size, color);
         resp.clicked()
     };
     if like {
@@ -1402,7 +1405,7 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
     // Each closes the menu, as its row does.
     let mut icon = |ui: &mut Ui, glyph: char, label: &str| {
         let (r, resp, color) = cell(ui, label);
-        icon_at(ui, r.center(), glyph, 16.0, color);
+        icon_at(ui, r.center(), glyph, glyph_size, color);
         if resp.clicked() {
             ui.close();
         }

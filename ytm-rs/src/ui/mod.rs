@@ -1566,15 +1566,13 @@ impl App {
     }
 
     #[cfg(target_os = "android")]
-    fn can_go_back_on_android(&self, ctx: &egui::Context) -> bool {
-        shell::profile_open(ctx) || self.fullscreen || self.np_open || self.settings_open || self.queue_open
-            || self.dialog.is_some() || self.search_focused || self.search_all_shown().is_some()
-            || !self.back.is_empty() || self.page != Page::Home || egui::Popup::is_any_open(ctx)
-            || (self.page == Page::Library(LibTab::Playlists) && android_vox::playlist_open())
-    }
-
-    #[cfg(target_os = "android")]
-    fn go_back_on_android(&mut self, ctx: &egui::Context) {
+    fn go_back_on_android(&mut self, ctx: &egui::Context, device_back: bool) {
+        let exit_id = egui::Id::unique("vox-android-back-to-exit");
+        let previous = ctx.data_mut(|data| {
+            let previous = data.get_temp::<f64>(exit_id);
+            data.remove::<f64>(exit_id);
+            previous
+        });
         let closed_row_menu = ctx.data_mut(|data| {
             let active = egui::Id::unique("vox-active-row-sheet");
             if let Some(id) = data.get_temp::<egui::Id>(active)
@@ -1621,6 +1619,23 @@ impl App {
             android_vox::close_playlist();
         } else if matches!(&self.page, Page::Library(tab) if *tab != LibTab::Saved && *tab != LibTab::History) {
             self.go(Page::Library(LibTab::Saved));
+        } else if device_back && matches!(&self.page, Page::Home | Page::Explore | Page::Library(LibTab::Saved))
+            && self.search_all_shown().is_none()
+        {
+            let now = ctx.input(|input| input.time);
+            if self.page == Page::Home && previous.is_some_and(|at| now - at <= 0.45) {
+                android_google::call_activity("exitVoxFromBack", None);
+                return;
+            }
+            if self.page != Page::Home {
+                self.go(Page::Home);
+            } else {
+                self.page_scrolled = 0.0;
+                ctx.data_mut(|data| data.insert_temp(egui::Id::unique("vox-back-scroll-home"), true));
+            }
+            self.back.clear();
+            self.forward.clear();
+            ctx.data_mut(|data| data.insert_temp(exit_id, now));
         } else if self.page == Page::Transfer && transfer::close_review(self) {
             // Return to all transfer matches before leaving the transfer page.
         } else if self.back.is_empty() && self.search_all_shown().is_none() && self.page != Page::Home {
@@ -2175,10 +2190,13 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         #[cfg(target_os = "android")]
         {
-            let back_pressed = android_ui::take_back_press();
+            let presses = android_ui::take_back_presses();
             let back_key = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-            if back_pressed || back_key {
-                self.go_back_on_android(&ctx);
+            for _ in 0..presses {
+                self.go_back_on_android(&ctx, true);
+            }
+            if back_key && presses == 0 {
+                self.go_back_on_android(&ctx, false);
             }
         }
         self.shortcuts(&ctx);
@@ -2620,7 +2638,7 @@ impl eframe::App for App {
         // Whether anything took the autoscroll's nudge, and its marker over everything.
         self.autoscroll.after_frame(&ctx);
         #[cfg(target_os = "android")]
-        android_ui::set_back_available(self.can_go_back_on_android(&ctx));
+        android_ui::set_back_available(true);
         // Next frame's root starts from the pages' mode.
         theme::set_mode(&ctx, light);
     }

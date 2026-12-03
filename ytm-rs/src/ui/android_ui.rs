@@ -7,7 +7,7 @@ struct WindowState {
     context: Option<egui::Context>,
     insets: Option<[i32; 4]>,
     back_available: bool,
-    back_pending: bool,
+    back_pending: u8,
 }
 
 impl WindowState {
@@ -15,7 +15,7 @@ impl WindowState {
         context: None,
         insets: None,
         back_available: false,
-        back_pending: false,
+        back_pending: 0,
     };
 }
 
@@ -63,7 +63,7 @@ pub extern "system" fn Java_com_example_ytmandroid_YtmNativeActivity_nativeBack(
             return 0;
         }
         let Some(context) = window.context.clone() else { return 0 };
-        window.back_pending = true;
+        window.back_pending = window.back_pending.saturating_add(1).min(2);
         context
     };
     context.request_repaint();
@@ -101,6 +101,6 @@ pub(super) fn set_back_available(available: bool) {
     WINDOW.lock().unwrap().back_available = available;
 }
 
-pub(super) fn take_back_press() -> bool {
+pub(super) fn take_back_presses() -> u8 {
     std::mem::take(&mut WINDOW.lock().unwrap().back_pending)
 }

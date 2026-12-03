@@ -57,7 +57,7 @@ internal object VoxUpdater {
         }
         pendingConfirmation?.let { showConfirmation(screen, it) }
         ui.removeCallbacks(tick)
-        ui.postDelayed(tick, 1800L)
+        ui.post(tick)
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("vox-updater", Context.MODE_PRIVATE)
@@ -102,7 +102,7 @@ internal object VoxUpdater {
         val card = android.widget.LinearLayout(screen).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             background = surface(0xED242424.toInt(), 26).apply { setStroke(dp(1), 0x40FFFFFF) }
-            setPadding(dp(20), dp(22), dp(20), dp(20))
+            setPadding(dp(16), dp(16), dp(16), dp(18))
         }
         fun label(copy: String, size: Float, strong: Boolean = false) = android.widget.TextView(screen).apply {
             text = copy
@@ -110,27 +110,28 @@ internal object VoxUpdater {
             setTextColor(if (strong) white else 0xFFEAEAEA.toInt())
             if (strong) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
-        card.addView(label("Vox $version is now available", 22f, true))
-        val notes = object : android.widget.ScrollView(screen) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val limit = (screen.resources.displayMetrics.heightPixels * 0.49f).toInt()
-                val available = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
-                val cap = if (available > 0) minOf(limit, available) else limit
-                super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec(cap, android.view.View.MeasureSpec.AT_MOST))
-            }
-        }.apply {
-            addView(label(changes.joinToString("\n\n") { "• $it" }, 15f).apply {
-                setPadding(0, dp(12), 0, dp(6))
+        // Title and long release notes scroll together. The actions are a separate, fixed footer.
+        val scroll = android.widget.ScrollView(screen).apply {
+            addView(android.widget.LinearLayout(screen).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(label("Vox $version is now available", 22f, true))
+                addView(label(changes.joinToString("\n\n") { "• $it" }, 15f).apply {
+                    setPadding(0, dp(12), 0, dp(8))
+                })
             })
         }
-        card.addView(notes)
+        card.addView(scroll, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
         val dialog = android.app.Dialog(screen).apply { setOwnerActivity(screen) }
-        val actions = android.widget.LinearLayout(screen).apply { gravity = android.view.Gravity.CENTER }
+        val actions = android.widget.LinearLayout(screen).apply {
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(3))
+        }
         fun action(title: String, color: Int, run: () -> Unit) {
             actions.addView(label(title, 15f, true).apply {
                 gravity = android.view.Gravity.CENTER
-                minHeight = dp(48)
-                setPadding(dp(8), dp(10), dp(8), dp(10))
+                minHeight = dp(52)
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+                includeFontPadding = true
                 isFocusable = true
                 accessibilityDelegate = object : android.view.View.AccessibilityDelegate() {
                     override fun onInitializeAccessibilityNodeInfo(host: android.view.View, info: android.view.accessibility.AccessibilityNodeInfo) {
@@ -138,14 +139,15 @@ internal object VoxUpdater {
                         info.className = "android.widget.Button"
                     }
                 }
-                background = surface(color, 18)
+                background = surface(color, 14)
                 setOnClickListener { dialog.dismiss(); run() }
-            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), 0, dp(4), dp(4)) })
         }
         action("Skip for now", 0xFF414141.toInt()) { skippedCode = update.code }
         action("Update", 0xFF505050.toInt()) { requestInstall(screen, update) }
         card.addView(actions)
         dialog.setContentView(card)
+        dialog.setOnCancelListener { skippedCode = update.code }
         dialog.setOnDismissListener { if (notesDialog === dialog) notesDialog = null }
         dialog.setCanceledOnTouchOutside(false)
         notesDialog = dialog
@@ -155,7 +157,12 @@ internal object VoxUpdater {
             addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(0.36f)
             val metrics = screen.resources.displayMetrics
-            setLayout(minOf(metrics.widthPixels - dp(32), dp(430)).coerceAtLeast(1), -2)
+            val visible = android.graphics.Rect()
+            screen.window.decorView.getWindowVisibleDisplayFrame(visible)
+            val width = visible.width().takeIf { it > 0 } ?: metrics.widthPixels
+            val height = visible.height().takeIf { it > 0 } ?: metrics.heightPixels
+            setLayout((width - dp(24)).coerceIn(1, dp(430)),
+                (height - dp(40)).coerceIn(1, dp(560)))
         }
     }
 
@@ -175,7 +182,7 @@ internal object VoxUpdater {
         if ((!manual && !isEnabled(screen)) || notesDialog?.isShowing == true ||
             busy || committing || (queuedUpdate != null && !manual) || pendingConfirmation != null) return
         val now = SystemClock.elapsedRealtime()
-        if (!manual && now - lastCheck < 60_000L) return
+        if (!manual && now - lastCheck < 30_000L) return
         lastCheck = now
         busy = true
         worker.execute {

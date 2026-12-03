@@ -668,7 +668,24 @@ class YtmNativeActivity : NativeActivity() {
 
     fun enterImmersive() = runOnUiThread { updateImmersive(true) }
 
-    fun exitImmersive() = runOnUiThread { updateImmersive(false) }
+    private var orientationBeforeVideo: Int? = null
+
+    @Keep
+    fun enterVideoLandscape() = runOnUiThread {
+        if (orientationBeforeVideo == null) orientationBeforeVideo = requestedOrientation
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    fun exitImmersive() = runOnUiThread {
+        orientationBeforeVideo?.let { requestedOrientation = it }
+        orientationBeforeVideo = null
+        updateImmersive(false)
+    }
+
+    @Keep
+    fun exitVoxFromBack() = runOnUiThread {
+        if (!isFinishing) finishAndRemoveTask()
+    }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
