@@ -2634,18 +2634,35 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let drag_id = id.with("swipe-down");
         let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
         let screen = ctx.content_rect();
-        // Keep the layout width and height stable as the bottom sheet slides.
-        let slide = (1.0 - theme::ease_out(shown)) * 72.0;
-        let anchor = egui::Modal::default_area(id)
-            .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0,
-                screen.bottom() - ctx.viewport_rect().bottom() + slide + dragged.min(45.0)))
-            .constrain(false);
-        let modal = egui::Modal::new(id).area(anchor)
-            .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(egui::CornerRadius { nw: 22, ne: 22, sw: 0, se: 0 }))
-            .backdrop_color(theme::shade(0.46 * shown)).show(&ctx, |ui| {
-                ui.multiply_opacity(shown);
-                if !open { ui.disable(); }
-                ui.set_width((screen.width() - 34.0).clamp(1.0, 540.0));
+        let viewport = ctx.viewport_rect();
+        let height = (screen.height() * if lyrics { 0.73 } else { 0.57 }).max(1.0);
+        let top = screen.bottom() - height + (1.0 - theme::ease_out(shown)) * height
+            + dragged.min(height);
+        let sheet = Rect::from_min_max(pos2(screen.left(), top), pos2(screen.right(), top + height));
+        let closed = egui::Area::new(id.with("overlay"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(viewport.min)
+            .movable(false)
+            .constrain(false)
+            .show(&ctx, |ui| {
+                ui.set_min_size(viewport.size());
+                ui.set_clip_rect(viewport);
+                ui.painter().rect_filled(viewport, 0.0, theme::shade(0.46 * shown));
+                let outside = viewport.with_max_y(top.clamp(viewport.top(), viewport.bottom()));
+                let dismiss = ui.interact(outside, id.with("outside"), Sense::click()).clicked();
+                let background = sheet.with_max_y(viewport.bottom().max(sheet.bottom()));
+                ui.interact(background.intersect(viewport), id.with("surface"), Sense::click());
+                let frame = super::notes::surface().corner_radius(egui::CornerRadius {
+                    nw: 22, ne: 22, sw: 0, se: 0,
+                });
+                ui.painter().add(frame.paint(background));
+                let inner = sheet.shrink2(vec2(16.0, 10.0));
+                let mut sheet_ui = ui.new_child(egui::UiBuilder::new().scope_id(id.with("contents"))
+                    .max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+                sheet_ui.set_clip_rect(inner.intersect(screen));
+                if !open { sheet_ui.disable(); }
+                let ui = &mut sheet_ui;
+                ui.set_width(inner.width());
                 let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
                 let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
                 ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
@@ -2665,12 +2682,17 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
                 let before = app.actions.len();
                 egui::ScrollArea::vertical()
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .max_height((screen.height() - 144.0).max(40.0))
+                    .max_height((inner.bottom() - ui.cursor().min.y - 8.0).max(1.0))
                     .show(ui, |ui| panel(app, ui));
                 ui.add_space(10.0);
-                swipe_close || close || before != app.actions.len()
+                dismiss || swipe_close || close || before != app.actions.len()
+            }).inner;
+        if closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+            ctx.data_mut(|data| {
+                data.insert_temp(id, false);
+                data.remove::<f32>(drag_id);
             });
-        if modal.inner || modal.should_close() { ctx.data_mut(|data| data.insert_temp(id, false)); }
+        }
         return true;
     }
     widgets::menu_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {

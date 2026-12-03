@@ -1,2 +1,1 @@
-Improved YouTube Music visitor-data parsing and added a Retry button to the Home loading screen.
-Stabilized the three-dot player menu and shortened startup after a rapid same-version restart.
+The player menu stays at the bottom and slides closed when its handle is pulled down.
