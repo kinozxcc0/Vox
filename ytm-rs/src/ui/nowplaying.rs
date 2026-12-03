@@ -223,7 +223,9 @@ fn backdrop(app: &mut App, ui: &mut Ui, rect: Rect, clip: Rect, now: f64, behind
         // Turning, it needs room for its corners.
         let room = if layer.rotate_secs > 0.0 { 1.45 } else { 1.0 };
         bg.paint(&painter, rect, Params { time: 0.0, blend: 1.0, intensity: 0.0, saturation: layer.saturate.unwrap_or(b.saturation), dim: (layer.opacity * layer.brightness.unwrap_or(1.0) * auto_dim).min(1.0) * readable, scale: (b.scale * room) + pulse, contrast: 1.0, dither: b.dither, rotate, alpha: 1.0 });
-        if (layer.pulse_secs > 0.0 || layer.rotate_secs > 0.0) && app.playing() {
+        if (layer.pulse_secs > 0.0 || layer.rotate_secs > 0.0) && app.playing()
+            && (!cfg!(target_os = "android") || app.anim_bg)
+        {
             ctx.request_repaint_after(std::time::Duration::from_millis(33));
         }
     }
@@ -1405,7 +1407,8 @@ fn cover_glyph(ui: &Ui, c: egui::Pos2, glyph: char, px: f32, key: &str, name: &s
     widgets::focus_ring(ui, &resp, rect, d / 2.0);
     let press = if resp.is_pointer_button_down_on() { 0.9 } else { 1.0 + 0.08 * h };
     let a = if on { 1.0 } else { 0.6 + 0.4 * h };
-    widgets::icon_at(ui, c, glyph, px * press, theme::with_alpha(Color32::WHITE, a));
+    let ink = if key == "mobile-like" && on { theme::RED } else { Color32::WHITE };
+    widgets::icon_at(ui, c, glyph, px * press, theme::with_alpha(ink, a));
     resp
 }
 
@@ -1937,8 +1940,11 @@ fn seek_line(app: &mut App, ui: &mut Ui, hit: Rect, id: egui::Id, (pos, total): 
     ui.painter().rect_filled(filled, thick / 2.0, fill);
     super::ab_loop::paint_loop(app, ui, track_r, total, pos, thick / 2.0, Color32::WHITE);
     super::ab_loop::loop_menu(app, ui, &seek, track_r, total, pos);
+    if total > 0.0 && (lit > 0.0 || app.seek_knob_always) {
+        let knob = if app.seek_knob_always { 6.5 } else { 6.5 * lit };
+        ui.painter().circle_filled(pos2(filled.right(), line_y), knob, fill);
+    }
     if lit > 0.0 && total > 0.0 {
-        ui.painter().circle_filled(pos2(filled.right(), line_y), 6.5 * lit, fill);
         if let Some(p) = seek.hover_pos() {
             let t = ((p.x - track_r.left()) / track_r.width()).clamp(0.0, 1.0) * total;
             let g = widgets::time_galley(ui, &super::fmt_time(t as u32), theme::semibold(12.0), Color32::WHITE);
@@ -2718,15 +2724,18 @@ pub(super) fn mobile_song_sheet(ctx: &egui::Context, id: egui::Id, track: &crate
         ctx.animate_bool_with_time(id.with("slide"), open, 0.20)
     };
     let visible = open || shown > 0.001;
-    if !visible { return false; }
     let drag_id = id.with("swipe-down");
+    if !visible {
+        ctx.data_mut(|data| data.remove::<f32>(drag_id));
+        return false;
+    }
     let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
     let screen = ctx.content_rect();
     let viewport = ctx.viewport_rect();
     let fraction = if tall { 0.78 } else { 0.62 };
     let height = (screen.height() * fraction).max(420.0).min(screen.height()).max(1.0);
-    let top = screen.bottom() - height + (1.0 - theme::ease_out(shown)) * height
-        + dragged.min(height);
+    let shown_eased = theme::ease_out(shown);
+    let top = screen.bottom() - (height - dragged.min(height)) * shown_eased;
     let sheet = Rect::from_min_max(pos2(screen.left(), top), pos2(screen.right(), top + height));
     let closed = egui::Area::new(id.with("overlay"))
         .order(egui::Order::Foreground)
@@ -2763,11 +2772,17 @@ pub(super) fn mobile_song_sheet(ctx: &egui::Context, id: egui::Id, track: &crate
             } else {
                 0.0
             };
-            if dragging {
-                ctx.data_mut(|data| data.insert_temp(drag_id, drag_y));
-            }
             let swipe_close = released && dragged.max(drag_y) >= 28.0;
-            if released { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
+            if dragging || swipe_close {
+                let offset = if swipe_close { dragged.max(drag_y) } else { drag_y };
+                ctx.data_mut(|data| data.insert_temp(drag_id, offset));
+                ctx.request_repaint();
+            } else if open && dragged > 0.0 {
+                let dt = ctx.input(|input| input.stable_dt);
+                let offset = dragged * (-22.0 * dt).exp();
+                ctx.data_mut(|data| data.insert_temp(drag_id, if offset > 0.25 { offset } else { 0.0 }));
+                ctx.request_repaint();
+            }
             ui.add_space(12.0);
             let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
             let cover = Rect::from_min_size(header.min, vec2(48.0, 48.0));
@@ -2786,10 +2801,8 @@ pub(super) fn mobile_song_sheet(ctx: &egui::Context, id: egui::Id, track: &crate
             dismiss || swipe_close || close || selected
         }).inner;
     if closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-        ctx.data_mut(|data| {
-            data.insert_temp(id, false);
-            data.remove::<f32>(drag_id);
-        });
+        ctx.data_mut(|data| data.insert_temp(id, false));
+        ctx.request_repaint();
     }
     true
 }

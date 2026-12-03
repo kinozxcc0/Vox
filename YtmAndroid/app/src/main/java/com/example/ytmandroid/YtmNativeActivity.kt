@@ -105,7 +105,7 @@ class YtmNativeActivity : NativeActivity() {
 
         fun play() {
             if (launchOverlay !== overlay) return
-            if (full && ValueAnimator.areAnimatorsEnabled()) startVoxLaunchAudio()
+            if (full) startVoxLaunchAudio()
             launchAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = if (full) 5000L else 260L
                 interpolator = LinearInterpolator()
@@ -140,7 +140,8 @@ class YtmNativeActivity : NativeActivity() {
 
     private fun startVoxLaunchAudio() {
         val audio = getSystemService(AudioManager::class.java) ?: return
-        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL || audio.isMusicActive ||
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL ||
+            audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0 ||
             VoxPlaybackService.updateWouldInterruptPlayback()) return
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -148,8 +149,12 @@ class YtmNativeActivity : NativeActivity() {
             .build()
         launchAudio = runCatching {
             MediaPlayer.create(this, R.raw.vox_splash_sfx, attributes, 0)
+        }.getOrNull() ?: runCatching {
+            MediaPlayer.create(this, R.raw.vox_splash_sfx)
         }.getOrNull()
-        runCatching { launchAudio?.start() }
+        launchAudio?.let { player ->
+            runCatching { player.start() }.onFailure { stopVoxLaunchAudio() }
+        }
     }
 
     private fun stopVoxLaunchAudio() {

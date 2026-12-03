@@ -115,7 +115,9 @@ pub fn background_clock(app: &mut App, now: f64) {
     let dt = elapsed.min(0.1);
     app.last_frame = now;
     // A theme's turning or pulsing cover keeps the wall clock's pace (paused too), times Background speed.
-    app.layer_time += elapsed * app.bg_speed as f64;
+    if !cfg!(target_os = "android") || app.anim_bg {
+        app.layer_time += elapsed * app.bg_speed as f64;
+    }
     let b = &app.look().background;
     let animated = matches!(b.mode, BgMode::Kawarp | BgMode::CoverFullbleed) && b.speed > 0.0;
     if app.anim_bg && animated && app.playing() {
@@ -1432,7 +1434,7 @@ fn mobile_progress(app: &mut App, ui: &Ui, rect: Rect) {
     ui.painter().rect_filled(line, 1.5, theme::glass(0.22));
     ui.painter().rect_filled(line.with_max_x(line.left() + width * fraction), 1.5, accent);
 
-    if app.seek_drag.is_some() {
+    if app.seek_drag.is_some() || app.seek_knob_always {
         ui.painter().circle_filled(pos2(line.left() + width * fraction, line.center().y), 5.0, accent);
     }
     let response = named(ui.interact(rect, ui.scope_id().with("mobile-seek"), Sense::click_and_drag()), crate::tr!("ui-seek"));

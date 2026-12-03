@@ -541,19 +541,22 @@ pub(super) fn empty_library(ui: &mut egui::Ui) {
     let bottom = (clip.bottom() - super::shell::MOBILE_NAV_HEIGHT
         - super::shell::MOBILE_PLAYER_HEIGHT).max(top);
     let label = pos2(clip.center().x, top + (bottom - top) * 0.44);
-    let corner = pos2(clip.right() - 12.0, top + 12.0);
-    let stroke = Stroke::new(1.0, theme::glass(0.28));
+    let corner = pos2(clip.right() - 4.0, top + 4.0);
+    let stroke = Stroke::new(1.15, theme::glass(0.30));
     let p = ui.painter();
     let point = |spoke: usize, radius: f32| {
-        let angle = std::f32::consts::FRAC_PI_2 * spoke as f32 / 5.0;
+        let angle = std::f32::consts::FRAC_PI_2 * spoke as f32 / 7.0;
         corner + vec2(-angle.cos(), angle.sin()) * radius
     };
-    for spoke in 0..=5 {
-        p.line_segment([corner, point(spoke, 34.0)], stroke);
+    for spoke in 0..=7 {
+        p.line_segment([corner, point(spoke, 76.0)], stroke);
     }
-    for radius in [10.0, 19.0, 28.0] {
-        for spoke in 0..5 {
-            p.line_segment([point(spoke, radius), point(spoke + 1, radius)], stroke);
+    for radius in [14.0, 26.0, 39.0, 53.0, 68.0] {
+        for spoke in 0..7 {
+            let a = point(spoke, radius);
+            let b = point(spoke + 1, radius);
+            let mid = corner + (a.lerp(b, 0.5) - corner) * 0.94;
+            p.add(egui::Shape::line(vec![a, mid, b], stroke));
         }
     }
     p.text(label, Align2::CENTER_CENTER, "Nothing in Here", theme::semibold(17.0), theme::text_dim());

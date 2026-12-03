@@ -101,19 +101,29 @@ internal object VoxUpdater {
         val white = android.graphics.Color.WHITE
         val card = android.widget.LinearLayout(screen).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = surface(0xD9192033.toInt(), 26).apply { setStroke(dp(1), 0x447B9CCD) }
+            background = surface(0xED242424.toInt(), 26).apply { setStroke(dp(1), 0x40FFFFFF) }
             setPadding(dp(20), dp(22), dp(20), dp(20))
         }
         fun label(copy: String, size: Float, strong: Boolean = false) = android.widget.TextView(screen).apply {
             text = copy
             textSize = size
-            setTextColor(if (strong) white else 0xFFE0E6F3.toInt())
+            setTextColor(if (strong) white else 0xFFEAEAEA.toInt())
             if (strong) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         card.addView(label("Vox $version is now available", 22f, true))
-        card.addView(label(changes.joinToString("\n\n") { "• $it" }, 15f).apply {
-            setPadding(0, dp(12), 0, dp(6))
-        })
+        val notes = object : android.widget.ScrollView(screen) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val limit = (screen.resources.displayMetrics.heightPixels * 0.49f).toInt()
+                val available = android.view.View.MeasureSpec.getSize(heightMeasureSpec)
+                val cap = if (available > 0) minOf(limit, available) else limit
+                super.onMeasure(widthMeasureSpec, android.view.View.MeasureSpec.makeMeasureSpec(cap, android.view.View.MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            addView(label(changes.joinToString("\n\n") { "• $it" }, 15f).apply {
+                setPadding(0, dp(12), 0, dp(6))
+            })
+        }
+        card.addView(notes)
         val dialog = android.app.Dialog(screen).apply { setOwnerActivity(screen) }
         val actions = android.widget.LinearLayout(screen).apply { gravity = android.view.Gravity.CENTER }
         fun action(title: String, color: Int, run: () -> Unit) {
@@ -132,14 +142,10 @@ internal object VoxUpdater {
                 setOnClickListener { dialog.dismiss(); run() }
             }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
         }
-        action("Skip for now", 0xFF292E44.toInt()) { skippedCode = update.code }
-        action("Update", 0xFF36558B.toInt()) { requestInstall(screen, update) }
+        action("Skip for now", 0xFF414141.toInt()) { skippedCode = update.code }
+        action("Update", 0xFF505050.toInt()) { requestInstall(screen, update) }
         card.addView(actions)
-        dialog.setContentView(android.widget.ScrollView(screen).apply {
-            clipToPadding = false
-            setPadding(0, dp(12), 0, dp(12))
-            addView(card, android.widget.FrameLayout.LayoutParams(-1, -2))
-        })
+        dialog.setContentView(card)
         dialog.setOnDismissListener { if (notesDialog === dialog) notesDialog = null }
         dialog.setCanceledOnTouchOutside(false)
         notesDialog = dialog
@@ -169,14 +175,14 @@ internal object VoxUpdater {
         if ((!manual && !isEnabled(screen)) || notesDialog?.isShowing == true ||
             busy || committing || (queuedUpdate != null && !manual) || pendingConfirmation != null) return
         val now = SystemClock.elapsedRealtime()
-        if (!manual && now - lastCheck < 900_000L) return
+        if (!manual && now - lastCheck < 60_000L) return
         lastCheck = now
         busy = true
         worker.execute {
             val found = runCatching { readUpdate() }
             ui.post {
                 busy = false
-                if (found.isFailure) lastCheck = SystemClock.elapsedRealtime() - 840_000L
+                if (found.isFailure) lastCheck = SystemClock.elapsedRealtime()
                 val current = activity ?: return@post
                 if (!manual && !isEnabled(current)) return@post
                 val update = found.getOrNull()

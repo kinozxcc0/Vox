@@ -924,7 +924,13 @@ pub fn card(ui: &mut Ui, c: &Card, width: f32, liked: bool, pin: Option<bool>, a
     let img = Rect::from_center_size(rect.min + Vec2::splat(width / 2.0) - vec2(0.0, cl.lift_px * h), Vec2::splat(width * (1.0 + (cl.hover_scale - 1.0) * h) * press));
     let radius = if c.round { width / 2.0 } else { theme::card_radius().min(width / 2.0) };
     if let Some([y, blur, a]) = cl.shadow.filter(|_| cl.shadow_rest || h > 0.0) {
-        soft_shadow(ui, img.translate(vec2(0.0, y)), radius, blur, if cl.shadow_rest { a } else { a * h });
+        let ink = if cl.shadow_rest { a } else { a * h };
+        let shadow = img.translate(vec2(0.0, y));
+        if cfg!(target_os = "android") {
+            ui.painter().rect_filled(shadow.expand(2.0), radius + 2.0, Color32::from_black_alpha((ink * 70.0) as u8));
+        } else {
+            soft_shadow(ui, shadow, radius, blur, ink);
+        }
     }
     if look.card_fill > 0.0 {
         ui.painter().rect_filled(rect, radius, theme::glass(look.card_fill));
@@ -1078,7 +1084,8 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
     match &c.target {
         Target::Song(t) => song_menu(ui, t, liked, None, acts),
         t => {
-            menu_body(ui, crate::preset::active().app.menu_look.min_px);
+            let width = if cfg!(target_os = "android") { 156.0 } else { crate::preset::active().app.menu_look.min_px };
+            menu_body(ui, width);
             #[cfg(target_os = "android")]
             if let Target::Playlist(id) = t && super::android_vox::owns_playlist(id) {
                 if menu_action(ui, Some(icon::PLAY), crate::tr!("ui-play")) {
@@ -1347,71 +1354,72 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
     let mobile = cfg!(target_os = "android");
     let columns = if mobile { 3.0 } else { 5.0 };
     let w = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor().max(1.0);
-    let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(mobile);
-    ui.with_layout(layout, |ui| {
-        ui.spacing_mut().item_spacing = vec2(gap, 4.0);
-        let cell = |ui: &mut Ui, label: &str| {
-            let (r, resp) = ui.allocate_exact_size(vec2(w, 36.0), Sense::click());
-            let resp = named(resp, label).on_hover_text(label).on_hover_cursor(egui::CursorIcon::PointingHand);
-            let m = crate::preset::active().app.menu_look;
-            if resp.hovered() {
-                ui.painter().rect_filled(r, m.row_radius, theme::glass(m.hover));
-            }
-            let color = if resp.hovered() { theme::text() } else { theme::text_dim() };
-            (r, resp, color)
-        };
-        let label = if liked { crate::tr!("ui-unlike") } else { crate::tr!("ui-like-song") };
+    let (grid, _) = ui.allocate_exact_size(vec2(ui.available_width(), if mobile { 76.0 } else { 36.0 }), Sense::hover());
+    let mut index = 0;
+    let mut cell = |ui: &mut Ui, label: &str| {
+        let second = mobile && index >= 3;
+        let column = if second { index - 3 } else { index };
+        let left = grid.left() + column as f32 * (w + gap) + if second { (w + gap) * 0.5 } else { 0.0 };
+        let top = grid.top() + if second { 40.0 } else { 0.0 };
+        let r = Rect::from_min_size(pos2(left, top), vec2(w, 36.0));
+        let resp = ui.interact(r, ui.scope_id().with(("song-action", index)), Sense::click());
+        index += 1;
+        let resp = named(resp, label).on_hover_text(label).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let m = crate::preset::active().app.menu_look;
+        if resp.hovered() {
+            ui.painter().rect_filled(r, m.row_radius, theme::glass(m.hover));
+        }
+        let color = if resp.hovered() { theme::text() } else { theme::text_dim() };
+        (r, resp, color)
+    };
+    let label = if liked { crate::tr!("ui-unlike") } else { crate::tr!("ui-like-song") };
+    let (r, resp, color) = cell(ui, label);
+    let like = if liked {
+        let gesture = super::ratings::like_gesture(ui, &resp, super::ratings::rating_id(t), true, None);
+        let ink = if mobile { theme::RED } else { color };
+        super::ratings::unlike_heart(ui, r.center(), 16.0, 1.0, ink, ink, gesture.progress);
+        if gesture.hint {
+            super::ratings::unlike_hint(ui, &resp);
+        }
+        gesture.activate
+    } else {
+        icon_at(ui, r.center(), icon::HEART, 16.0, color);
+        resp.clicked()
+    };
+    if like {
+        acts.push(Action::Like(t.clone(), !liked));
+        ui.close();
+    }
+    // Each closes the menu, as its row does.
+    let mut icon = |ui: &mut Ui, glyph: char, label: &str| {
         let (r, resp, color) = cell(ui, label);
-        let like = if liked {
-            let gesture = super::ratings::like_gesture(ui, &resp, super::ratings::rating_id(t), true, None);
-            super::ratings::unlike_heart(ui, r.center(), 16.0, 1.0, color, color, gesture.progress);
-            if gesture.hint {
-                super::ratings::unlike_hint(ui, &resp);
-            }
-            gesture.activate
-        } else {
-            icon_at(ui, r.center(), icon::HEART, 16.0, color);
-            resp.clicked()
-        };
-        if like {
-            acts.push(Action::Like(t.clone(), !liked));
+        icon_at(ui, r.center(), glyph, 16.0, color);
+        if resp.clicked() {
             ui.close();
         }
-        // Each closes the menu, as its row does.
-        let icon = |ui: &mut Ui, glyph: char, label: &str| {
-            let (r, resp, color) = cell(ui, label);
-            icon_at(ui, r.center(), glyph, 16.0, color);
-            if resp.clicked() {
-                ui.close();
-            }
-            resp.clicked()
-        };
-        if icon(ui, icon::THUMBS_DOWN, crate::tr!("ui-dislike-song")) {
-            acts.push(Action::Dislike(t.clone()));
-        }
-        if icon(ui, icon::LIST_PLUS, crate::tr!("ui-add-playlist")) {
-            acts.push(Action::AddToPlaylist(vec![t.clone()]));
-        }
-        if mobile {
-            ui.end_row();
-            ui.add_space((w + gap) * 0.5);
-        }
-        if icon(ui, icon::LINK, crate::tr!("ui-copy-link")) {
-            acts.push(Action::Share(Target::Song(t.clone())));
-        }
-        match crate::downloads::file_for(t) {
-            Some(path) => {
-                if icon(ui, icon::FOLDER_OPEN, crate::tr!("widget-show-in-folder")) {
-                    crate::downloads::show_file(&path);
-                }
-            }
-            None => {
-                if icon(ui, icon::DOWNLOAD, crate::tr!("settings-download")) {
-                    acts.push(Action::Download(t.clone()));
-                }
+        resp.clicked()
+    };
+    if icon(ui, icon::THUMBS_DOWN, crate::tr!("ui-dislike-song")) {
+        acts.push(Action::Dislike(t.clone()));
+    }
+    if icon(ui, icon::LIST_PLUS, crate::tr!("ui-add-playlist")) {
+        acts.push(Action::AddToPlaylist(vec![t.clone()]));
+    }
+    if icon(ui, icon::LINK, crate::tr!("ui-copy-link")) {
+        acts.push(Action::Share(Target::Song(t.clone())));
+    }
+    match crate::downloads::file_for(t) {
+        Some(path) => {
+            if icon(ui, icon::FOLDER_OPEN, crate::tr!("widget-show-in-folder")) {
+                crate::downloads::show_file(&path);
             }
         }
-    });
+        None => {
+            if icon(ui, icon::DOWNLOAD, crate::tr!("settings-download")) {
+                acts.push(Action::Download(t.clone()));
+            }
+        }
+    }
 }
 
 /// The rest of [`song_actions`], past its first five: play next, queue, radio, and to

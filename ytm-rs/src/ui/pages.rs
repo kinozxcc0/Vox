@@ -38,8 +38,12 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
                 (Some(from), Some(to)) => (to - from).signum(),
                 _ => 0,
             };
-            library_direction = i8::from(matches!(&last, Page::Library(_))
-                && matches!(&app.page, Page::Library(tab) if *tab != LibTab::Saved));
+            library_direction = match (&last, &app.page) {
+                (Page::Library(LibTab::Saved), Page::Library(_)) => 1,
+                (Page::Library(_), Page::Library(LibTab::Saved)) => -1,
+                (Page::Library(_), Page::Library(_)) => 1,
+                _ => 0,
+            };
         }
         data.insert_temp(motion_id, (app.page.clone(), count + u64::from(entering), direction, library_direction));
         (count + u64::from(entering), entering, direction, library_direction)
@@ -98,9 +102,15 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     }
     let clip = ui.clip_rect();
     let viewport = ui.available_rect_before_wrap();
-    let offset = if horizontal { f32::from(direction) * viewport.width() * (1.0 - t) } else if mobile && library_direction > 0 { viewport.width() * 0.25 * (1.0 - t) } else { 0.0 };
+    let offset = if horizontal { f32::from(direction) * viewport.width() * (1.0 - t) } else { 0.0 };
+    let zooming = mobile && library_direction != 0 && t < 1.0;
+    let layer = ui.layer_id();
+    let paint_start = mobile.then(|| ui.painter().add(egui::Shape::Noop));
     let mut content = ui.new_child(egui::UiBuilder::new().max_rect(viewport.translate(vec2(offset, 0.0))));
     content.set_clip_rect(clip);
+    if zooming {
+        content.multiply_opacity(0.30 + 0.70 * t);
+    }
     let out = area.show(&mut content, |ui| {
         #[cfg(target_os = "android")]
         ui.data_mut(|data| data.remove::<bool>(super::android_vox::empty_library_id()));
@@ -128,6 +138,40 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     ui.advance_cursor_after_rect(viewport);
     app.page_scrolled = out.state.clamped_offset().y;
     if mobile { ui.data_mut(|data| data.insert_temp(position_id, app.page_scrolled)); }
+    let mut stretch = 0.0;
+    if mobile && app.smooth_scroll && !theme::anim_off() {
+        let edge_id = motion_id.with(("edge-pull", visit));
+        let (down, origin, delta, touched) = ui.input(|i| {
+            (i.pointer.primary_down(), i.pointer.press_origin(), i.pointer.delta(), i.any_touches())
+        });
+        let max_scroll = (out.content_size.y - out.inner_rect.height()).max(0.0);
+        let pulling = touched && down && max_scroll > 1.0
+            && origin.is_some_and(|p| viewport.contains(p))
+            && delta.y.abs() > delta.x.abs()
+            && ((app.page_scrolled <= 0.5 && delta.y > 0.0)
+                || (app.page_scrolled >= max_scroll - 0.5 && delta.y < 0.0));
+        let previous = ui.data(|data| data.get_temp::<f32>(edge_id).unwrap_or_default());
+        if pulling {
+            stretch = (previous + delta.y * 0.30).clamp(-22.0, 22.0);
+        } else if previous.abs() > 0.2 {
+            let dt = ui.input(|i| i.stable_dt);
+            stretch = previous * (-19.0 * dt).exp();
+            ui.ctx().request_repaint();
+        }
+        ui.data_mut(|data| data.insert_temp(edge_id, stretch));
+    }
+    if let Some(paint_start) = paint_start.filter(|_| zooming || stretch.abs() > 0.2) {
+        use egui::emath::TSTransform;
+        let scale = if zooming { 1.0 - f32::from(library_direction) * 0.045 * (1.0 - t) } else { 1.0 };
+        let center = viewport.center().to_vec2();
+        let transform = TSTransform::from_translation(center + vec2(0.0, stretch))
+            * TSTransform::from_scaling(scale) * TSTransform::from_translation(-center);
+        ui.ctx().graphics_mut(|graphics| {
+            let list = graphics.entry(layer);
+            let end = list.next_idx();
+            list.transform_range(paint_start, end, transform);
+        });
+    }
     selection_bar(app, ui.ctx(), &page, out.inner_rect);
     // Infinite scroll on home: fetch the next shelves when nearing the bottom.
     if page == Page::Home {

@@ -665,6 +665,7 @@ fn dim(ui: &mut Ui, text: &str) {
 }
 
 fn lobby(app: &mut App, ui: &mut Ui) {
+    #[cfg(not(target_os = "android"))]
     dim(ui, crate::tr!("jam-intro"));
     section_label(ui, crate::tr!("jam-start"), None);
     settings_card(ui, |ui| {
