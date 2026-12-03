@@ -2352,12 +2352,13 @@ pub(super) enum ShelfDrag {
 /// Observe horizontal gestures without taking the page's vertical drag target.
 pub(super) fn page_horizontal_gesture(ui: &Ui) -> bool {
     let id = egui::Id::unique("mobile-page-axis");
+    let dock = ui.data(|data| data.get_temp::<Rect>(egui::Id::unique("vox-mobile-dock-touch")));
     let mut state = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2, Option<bool>)>(id));
     let mut sideways = state.is_some_and(|(_, _, axis)| axis == Some(true));
     for event in ui.input(|input| input.events.clone()) {
         let egui::Event::Touch { id: finger, phase, pos, .. } = event else { continue };
         if phase == egui::TouchPhase::Start {
-            state = Some((finger, pos, None));
+            state = (!dock.is_some_and(|dock| dock.contains(pos))).then_some((finger, pos, None));
             sideways = false;
         }
         let Some((active, start, axis)) = state.as_mut() else { continue };
@@ -2382,13 +2383,14 @@ pub(super) fn page_horizontal_gesture(ui: &Ui) -> bool {
 fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
     use egui::{Event, TouchId, TouchPhase};
     let events = ui.input(|input| input.events.clone());
+    let dock = ui.data(|data| data.get_temp::<Rect>(egui::Id::unique("vox-mobile-dock-touch")));
     let mut state = ui.data(|data| data.get_temp::<(TouchId, Pos2, Pos2, Option<bool>)>(id));
     let mut motion = 0.0;
     let mut coast = None;
     let velocity = ui.input(|input| input.pointer.velocity().x);
     for event in events {
         let Event::Touch { id: finger, phase, pos, .. } = event else { continue };
-        if phase == TouchPhase::Start && rect.contains(pos) && state.is_none() {
+        if phase == TouchPhase::Start && rect.contains(pos) && !dock.is_some_and(|dock| dock.contains(pos)) && state.is_none() {
             state = Some((finger, pos, pos, None));
         }
         let Some((active, start, last, axis)) = state.as_mut() else { continue };

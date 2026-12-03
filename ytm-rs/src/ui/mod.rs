@@ -2313,6 +2313,7 @@ impl eframe::App for App {
             ctx.set_sublayer(ui.layer_id(), layer);
             layer
         });
+        ctx.data_mut(|data| data.remove::<egui::Rect>(egui::Id::unique("vox-mobile-dock-touch")));
         let mobile_nav_height = if let Some(layer) = mobile_dock {
             egui::Panel::bottom("mobile-nav").resizable(false)
                 .exact_size(shell::MOBILE_NAV_HEIGHT)
@@ -2322,14 +2323,20 @@ impl eframe::App for App {
                     let rect = ui.max_rect();
                     let viewport = ctx.viewport_rect();
                     let player_room = if self.current().is_some() { shell::MOBILE_PLAYER_HEIGHT } else { 0.0 };
-                    bar_layer_state(&ctx, layer, rect.with_min_y(rect.top() - player_room));
+                    let dock = rect.with_min_y(rect.top() - player_room);
+                    bar_layer_state(&ctx, layer, dock);
+                    ctx.data_mut(|data| data.insert_temp(egui::Id::unique("vox-mobile-dock-touch"), dock));
                     let start = (rect.top() - player_room - 32.0).max(viewport.top());
                     let footer = viewport.with_min_y(start);
                     let painter = egui::Painter::new(ctx.clone(), layer, viewport);
 
-                    let nav_shade = Color32::from_black_alpha(24);
-                    shell::vgradient(&painter, footer.with_max_y(rect.top()), Color32::TRANSPARENT, nav_shade);
-                    shell::vgradient(&painter, footer.with_min_y(rect.top()), nav_shade, Color32::from_black_alpha(56));
+                    if crate::shader::glass_ready() {
+                        crate::shader::frost(&painter, footer, crate::shader::Frost {
+                            look: [14.0, 0.92, 1.0], radius: 0.0, opacity: 0.94, fade: -footer.height(),
+                        });
+                    }
+                    shell::vgradient(&painter, footer.with_max_y(rect.top()), Color32::TRANSPARENT, Color32::from_black_alpha(142));
+                    shell::vgradient(&painter, footer.with_min_y(rect.top()), Color32::from_black_alpha(142), Color32::from_black_alpha(190));
                     let mut nav = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(rect));
                     nav.interact(rect, egui::Id::unique("mobile-nav-touch"), egui::Sense::click());
                     shell::mobile_nav(self, &mut nav);

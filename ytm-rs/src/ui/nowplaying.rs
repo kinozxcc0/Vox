@@ -160,6 +160,11 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             let menu_open = ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("vox-player-menu-visible")).unwrap_or(false));
             if t >= 1.0 && !menu_open {
                 super::bar_swipe::swipe(app, ctx, rect, "now-playing", Some(sheet_id));
+                if mobile && app.np_tab == NpTab::Art && !app.mobile_video_tab
+                    && let Some(art) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique("vox-artwork-swipe")))
+                {
+                    super::bar_swipe::swipe_mobile_artwork(app, ctx, art, sheet_id);
+                }
             }
         });
 }
@@ -298,7 +303,7 @@ fn backdrop(app: &mut App, ui: &mut Ui, rect: Rect, clip: Rect, now: f64, behind
             super::shell::overlay_light(&painter, rect, o, app.accent_color());
         }
     }
-    if themed && app.ambient_light && app.shown_video().is_some() {
+    if themed && !cfg!(target_os = "android") && app.ambient_light && app.shown_video().is_some() {
         paint_glow(app, ui, rect, clip);
     }
     if app.visualizer && app.playing() && app.shown_video().is_none() {
@@ -768,7 +773,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                 } else {
                     let side = (content.width() - 16.0).min(content.height() - 16.0).max(1.0);
                     let square = Rect::from_center_size(content.center() - vec2(0.0, 8.0), vec2(side, side));
-                    panel.painter().rect_filled(square, 17.0, theme::glass(0.08));
+                    ui.data_mut(|data| data.insert_temp(egui::Id::unique("vox-artwork-swipe"), square));
                     let pixels = widgets::fetch_px((side * ui.ctx().pixels_per_point()).ceil() as u32).max(544);
                     let cover = &app.look().cover;
                     if cover.shape == crate::preset::Shape::Record {
@@ -784,6 +789,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                         }
                         widgets::paint_disc(&panel, center, side / 2.0, &track.thumbs, app.record_angle as f32, Color32::WHITE, pixels);
                     } else {
+                        panel.painter().rect_filled(square, 17.0, theme::glass(0.08));
                         widgets::paint_cover_contained(&panel, square, &track.thumbs, pixels);
                     }
                 }
@@ -2341,13 +2347,17 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
     // On its way at another quality: the last picture stays up meanwhile.
     let Some(player) = app.video.as_ref()?.1.as_ref() else { return app.video_frame.clone() };
     if player.failed() {
+        if cfg!(target_os = "android") && app.video_quality > 360 {
+            set_video_quality(app, 360);
+            ctx.request_repaint();
+        }
         return None;
     }
     if let Some(frame) = player.take_due() {
         let now = ctx.input(|i| i.time);
         // Leave more time for the decoder on phones while keeping the backdrop animated.
         let art_interval = if cfg!(target_os = "android") { 0.50 } else { 0.25 };
-        if app.look().background.video_backdrop && now - app.video_art_at > art_interval {
+        if !cfg!(target_os = "android") && app.look().background.video_backdrop && now - app.video_art_at > art_interval {
             app.video_art_at = now;
             if let (Some(bg), Some(mut art)) = (&app.bg, crate::art::from_frame(&frame.image)) {
                 let v = crate::preset::active().background.video;
@@ -2359,7 +2369,7 @@ pub(super) fn video_frame(app: &mut App, ctx: &egui::Context, track: &crate::mod
                 bg.set_live(art);
             }
         }
-        if app.ambient_light && (!cfg!(target_os = "android") || app.glow.is_none() || now - app.video_glow_at > 0.10) {
+        if app.ambient_light && !cfg!(target_os = "android") {
             app.video_glow_at = now;
             let colors = crate::video::glow_colors(&frame.image);
             match &mut app.glow {

@@ -101,8 +101,8 @@ internal object VoxUpdater {
         val white = android.graphics.Color.WHITE
         val card = android.widget.LinearLayout(screen).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            background = surface(0xEF192033.toInt(), 28).apply { setStroke(dp(1), 0x447B9CCD) }
-            setPadding(dp(24), dp(22), dp(24), dp(18))
+            background = surface(0xD9192033.toInt(), 26).apply { setStroke(dp(1), 0x447B9CCD) }
+            setPadding(dp(20), dp(22), dp(20), dp(20))
         }
         fun label(copy: String, size: Float, strong: Boolean = false) = android.widget.TextView(screen).apply {
             text = copy
@@ -111,24 +111,35 @@ internal object VoxUpdater {
             if (strong) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }
         card.addView(label("Vox $version is now available", 22f, true))
-        card.addView(android.widget.ScrollView(screen).apply {
-            addView(label(changes.joinToString("\n\n") { "• $it" }, 15f))
-        }, android.widget.LinearLayout.LayoutParams(-1, minOf(dp(220), maxOf(dp(56), dp(changes.size * 44)))))
+        card.addView(label(changes.joinToString("\n\n") { "• $it" }, 15f).apply {
+            setPadding(0, dp(12), 0, dp(6))
+        })
         val dialog = android.app.Dialog(screen).apply { setOwnerActivity(screen) }
         val actions = android.widget.LinearLayout(screen).apply { gravity = android.view.Gravity.CENTER }
         fun action(title: String, color: Int, run: () -> Unit) {
-            actions.addView(android.widget.Button(screen).apply {
-                text = title
-                isAllCaps = false
-                setTextColor(white)
+            actions.addView(label(title, 15f, true).apply {
+                gravity = android.view.Gravity.CENTER
+                minHeight = dp(48)
+                setPadding(dp(8), dp(10), dp(8), dp(10))
+                isFocusable = true
+                accessibilityDelegate = object : android.view.View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: android.view.View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        info.className = "android.widget.Button"
+                    }
+                }
                 background = surface(color, 18)
                 setOnClickListener { dialog.dismiss(); run() }
-            }, android.widget.LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(4), dp(12), dp(4), 0) })
         }
         action("Skip for now", 0xFF292E44.toInt()) { skippedCode = update.code }
         action("Update", 0xFF36558B.toInt()) { requestInstall(screen, update) }
         card.addView(actions)
-        dialog.setContentView(card)
+        dialog.setContentView(android.widget.ScrollView(screen).apply {
+            clipToPadding = false
+            setPadding(0, dp(12), 0, dp(12))
+            addView(card, android.widget.FrameLayout.LayoutParams(-1, -2))
+        })
         dialog.setOnDismissListener { if (notesDialog === dialog) notesDialog = null }
         dialog.setCanceledOnTouchOutside(false)
         notesDialog = dialog
@@ -136,8 +147,9 @@ internal object VoxUpdater {
         dialog.window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.5f)
-            setLayout(minOf(screen.resources.displayMetrics.widthPixels - dp(32), dp(430)), -2)
+            setDimAmount(0.36f)
+            val metrics = screen.resources.displayMetrics
+            setLayout(minOf(metrics.widthPixels - dp(32), dp(430)).coerceAtLeast(1), -2)
         }
     }
 

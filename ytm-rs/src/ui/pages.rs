@@ -2230,13 +2230,13 @@ pub(super) fn settings_sheet(app: &mut App, ctx: &egui::Context, region: Rect) {
         ui.set_clip_rect(region);
         // The scrim blocks the page underneath. On desktop it also closes Settings.
         let scrim = ui.allocate_rect(region, Sense::click());
-        ui.painter().rect_filled(region, 0.0, theme::shade(0.45 * e));
+        ui.painter().rect_filled(region, 0.0, theme::shade(if super::shell::compact_android(ctx) { 0.22 * e } else { 0.45 * e }));
         super::titlebar::drag_area(ui, Rect::from_min_size(region.min, vec2(region.width(), top)), "settings-scrim");
         ui.multiply_opacity(e);
         let frame = super::notes::surface();
         let [r, g, b, _] = frame.fill.to_srgba_unmultiplied();
         let radius = if narrow { egui::CornerRadius { nw: frame.corner_radius.nw, ne: frame.corner_radius.ne, sw: 0, se: 0 } } else { frame.corner_radius };
-        let fill = if super::shell::compact_android(ctx) { Color32::from_rgba_unmultiplied(r, g, b, 204) } else { Color32::from_rgb(r, g, b) };
+        let fill = if super::shell::compact_android(ctx) { Color32::from_rgba_unmultiplied(r, g, b, 146) } else { Color32::from_rgb(r, g, b) };
         let frame = frame.fill(fill).corner_radius(radius);
         ui.painter().add(if narrow { frame.shadow(egui::epaint::Shadow::NONE) } else { frame }.paint(sheet));
         // Clicks on the sheet are its own.

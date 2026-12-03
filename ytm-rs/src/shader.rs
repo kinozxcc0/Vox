@@ -638,6 +638,7 @@ void main() {
   float a = clamp(0.5 - d, 0.0, 1.0) * u_opacity;
   // A band fading out downward, over its bottom u_fade px.
   if (u_fade > 0.0) { a *= clamp(v_uv.y * u_size.y / u_fade, 0.0, 1.0); }
+  if (u_fade < 0.0) { a *= clamp((1.0 - v_uv.y) * u_size.y / -u_fade, 0.0, 1.0); }
   frag_color = vec4(c * a, a);
 }
 "#;
@@ -649,7 +650,7 @@ pub struct Frost {
     pub look: [f32; 3],
     pub radius: f32,
     pub opacity: f32,
-    /// Fades out over this many points at the bottom.
+    /// Fades out over this many points at the bottom, or at the top if negative.
     pub fade: f32,
 }
 
