@@ -1,6 +1,4 @@
-Now Playing has rounded square artwork, centered Lyrics and Queue tabs, and shared playback controls.
-The player menu slides up and can be dismissed with a downward swipe.
-Library transitions and translucent player and navigation surfaces.
-Home keeps its scroll position and separates sideways album swipes from vertical page scrolling.
-A new update prompt shows release notes and download progress on Android 10 and newer.
-The five-second Vox logo splash uses a separate window so it appears over the player.
+Quick logo fade when returning to Vox, with playback cleanup when dismissed from Recents.
+Sharper artwork, more room around mini-player artwork, and a smoother handoff to Now Playing.
+Player options sit at the bottom and show lyric settings on the Lyrics tab.
+Library Back navigation returns directly to the Library.

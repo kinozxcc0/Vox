@@ -381,16 +381,13 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let lyrics_menu = app.np_tab == NpTab::Lyrics && !no_lyrics;
     if cfg!(target_os = "android") {
         let mut right = ui.new_child(egui::UiBuilder::new()
-            .scope_id(egui::Id::new("np-mobile-options")).max_rect(header)
+            .scope_id(egui::Id::unique("np-mobile-options")).max_rect(header)
             .layout(egui::Layout::right_to_left(egui::Align::Center)));
         options_menu(app, &mut right, &heard, lyrics_menu, false);
         let mut left = ui.new_child(egui::UiBuilder::new()
-            .scope_id(egui::Id::new("np-mobile-left")).max_rect(header)
+            .scope_id(egui::Id::unique("np-mobile-left")).max_rect(header)
             .layout(egui::Layout::left_to_right(egui::Align::Center)));
-        if icon_button(&mut left, icon::CHEVRON_DOWN, 19.0, "Minimize player", false).clicked() {
-            app.actions.push(Action::OpenNowPlaying(false));
-        }
-        let glyph = if app.fullscreen { icon::SHRINK } else { icon::EXPAND };
+        let glyph = if app.fullscreen { icon::SHRINK } else { icon::MAXIMIZE_2 };
         if icon_button(&mut left, glyph, 17.0, "Toggle fullscreen", app.fullscreen).clicked() {
             app.set_fullscreen(ui.ctx(), !app.fullscreen);
         }
@@ -689,9 +686,9 @@ pub(super) fn mobile_controls(app: &mut App, ui: &mut Ui) {
     let repeat = app.queue.repeat;
     let repeat_icon = if matches!(repeat, super::Repeat::One) { icon::REPEAT_1 } else { icon::REPEAT };
     let fill = Color32::from_rgb(240, 233, 220);
-    ui.painter().circle_filled(at(2.5), 26.0, fill);
+    ui.painter().circle_filled(at(2.5), 29.0, fill);
     widgets::icon_at(ui, at(2.5), if playing { icon::PAUSE } else { icon::PLAY }, 23.0, Color32::from_gray(22));
-    let play = Rect::from_center_size(at(2.5), vec2(54.0, 54.0));
+    let play = Rect::from_center_size(at(2.5), vec2(60.0, 60.0));
     if named(ui.interact(play, ui.scope_id().with("mobile-footer-play"), Sense::click()), if playing { "Pause" } else { "Play" }).clicked() {
         app.actions.push(Action::TogglePlay);
     }
@@ -723,7 +720,9 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                         let width = thumb.width.max(1) as f32;
                         let height = thumb.height.max(1) as f32;
                         let artwork = Rect::from_center_size(square.center(), vec2(width, height) * (side / width.max(height)));
-                        widgets::paint_remote(&panel, &thumb.url, artwork, 17.0,
+                        let pixels = widgets::fetch_px((side * ui.ctx().pixels_per_point()).ceil() as u32).max(544);
+                        let url = widgets::steady_url(ui.ctx(), &thumb.url, pixels);
+                        widgets::paint_remote(&panel, &url, artwork, 17.0,
                             Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
                     }
                 }
@@ -2602,7 +2601,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
             app.actions[asked + index] = rating;
         }
         menu_divider(ui);
-        if lyrics && !mobile {
+        if lyrics {
             lyric_options(app, ui);
             menu_divider(ui);
         }
@@ -2630,12 +2629,13 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let drag_id = id.with("swipe-down");
         let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
         let screen = ctx.content_rect();
-        let anchor = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_BOTTOM,
-            vec2(0.0, screen.bottom() - ctx.viewport_rect().bottom() - 12.0 + (1.0 - shown) * screen.height() + dragged));
+        let anchor = egui::Modal::default_area(id)
+            .fixed_pos(pos2(screen.center().x, screen.bottom() + (1.0 - shown) * screen.height() + dragged))
+            .pivot(egui::Align2::CENTER_BOTTOM).constrain(false);
         let modal = egui::Modal::new(id).area(anchor)
-            .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(22.0))
+            .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(egui::CornerRadius { nw: 22, ne: 22, sw: 0, se: 0 }))
             .backdrop_color(theme::shade(0.46)).show(&ctx, |ui| {
-                ui.set_width((screen.width() - 52.0).clamp(1.0, 460.0));
+                ui.set_width((screen.width() - 34.0).clamp(1.0, 540.0));
                 let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
                 let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
                 ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
@@ -2653,7 +2653,11 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
                 let close = cover_glyph(ui, pos2(header.right() - 16.0, header.center().y), icon::X, 19.0, "sheet-close", "Close", true).clicked();
                 menu_divider(ui);
                 let before = app.actions.len();
-                panel(app, ui);
+                egui::ScrollArea::vertical()
+                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                    .max_height((screen.height() - 144.0).max(40.0))
+                    .show(ui, |ui| panel(app, ui));
+                ui.add_space(10.0);
                 swipe_close || close || before != app.actions.len()
             });
         if modal.inner || modal.should_close() { ctx.data_mut(|data| data.insert_temp(id, false)); }

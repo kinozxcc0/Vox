@@ -79,7 +79,7 @@ class YtmNativeActivity : NativeActivity() {
 
     private fun showVoxLaunchAnimation(full: Boolean) {
         clearVoxLaunchAnimation()
-        val overlay = if (full) VoxLaunchArtwork() else View(this)
+        val overlay = VoxLaunchArtwork(full)
         overlay.setBackgroundColor(Color.rgb(12, 15, 25))
         overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.isClickable = full
@@ -107,11 +107,11 @@ class YtmNativeActivity : NativeActivity() {
             if (launchOverlay !== overlay) return
             if (full && ValueAnimator.areAnimatorsEnabled()) startVoxLaunchAudio()
             launchAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = if (full) 5000L else 160L
+                duration = if (full) 5000L else 260L
                 interpolator = LinearInterpolator()
                 addUpdateListener { animator ->
                     val progress = animator.animatedFraction
-                    if (overlay is VoxLaunchArtwork) {
+                    if (full) {
                         overlay.progress = progress
                         overlay.alpha = smooth(progress * 5f) * (1f - smooth(progress * 5f - 4f))
                         overlay.invalidate()
@@ -169,7 +169,7 @@ class YtmNativeActivity : NativeActivity() {
         launchOverlay = null
     }
 
-    private inner class VoxLaunchArtwork : View(this@YtmNativeActivity) {
+    private inner class VoxLaunchArtwork(private val full: Boolean) : View(this@YtmNativeActivity) {
         private val logo = BitmapFactory.decodeResource(resources, R.drawable.vox_splash_logo)
         private val bounds = RectF()
         private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -182,12 +182,16 @@ class YtmNativeActivity : NativeActivity() {
         var progress = 0f
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val span = minOf(w * 0.64f, h * 0.82f, 300f * resources.displayMetrics.density)
+            val span = minOf(w * (if (full) 0.64f else 0.30f), h * 0.82f, 300f * resources.displayMetrics.density)
             val logoHeight = span * logo.height / logo.width
             bounds.set((w - span) / 2f, (h - logoHeight) / 2f, (w + span) / 2f, (h + logoHeight) / 2f)
         }
 
         override fun onDraw(canvas: Canvas) {
+            if (!full) {
+                canvas.drawBitmap(logo, null, bounds, bitmapPaint)
+                return
+            }
             val seconds = progress * 5f
             val revealed = smooth((seconds - 2f) / 2f)
             if (revealed == 0f || bounds.isEmpty) return
@@ -232,7 +236,13 @@ class YtmNativeActivity : NativeActivity() {
         val installedPackage = packageManager.getPackageInfo(packageName, 0)
         nativeVoxVersion(installedPackage.versionName.orEmpty())
         super.onCreate(savedInstanceState)
-        fullLaunchPending = !coldLaunchComplete
+        val startup = getSharedPreferences("vox-launch", MODE_PRIVATE)
+        val version = if (Build.VERSION.SDK_INT >= 28) installedPackage.longVersionCode else installedPackage.versionCode.toLong()
+        val recentTask = startup.getLong("recent-task-version", -1L) == version
+        startup.edit().remove("recent-task-version").apply()
+        fullLaunchPending = !coldLaunchComplete && !recentTask && savedInstanceState == null
+        coldLaunchComplete = true
+        returningToApp = recentTask || savedInstanceState != null
         Log.i("YtmNativeActivity", "System navigation bridge active")
         nativeAttachGoogle()
         nativeClearVox()
@@ -310,7 +320,10 @@ class YtmNativeActivity : NativeActivity() {
         } else if (fullLaunchPending) {
             return
         } else {
-            if (returningToApp) showVoxLaunchAnimation(full = false)
+            if (returningToApp) {
+                returningToApp = false
+                showVoxLaunchAnimation(full = false)
+            }
             VoxUpdater.resume(this)
         }
     }

@@ -1311,7 +1311,11 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
 
 pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     if app.np_open {
-        super::nowplaying::mobile_controls(app, ui);
+        let opacity = ((ui.max_rect().height() - 108.0) / 46.0).clamp(0.0, 1.0);
+        if opacity > 0.0 {
+            ui.multiply_opacity(opacity);
+            super::nowplaying::mobile_controls(app, ui);
+        }
         return;
     }
     if app.current().is_none() { return; }
@@ -1320,7 +1324,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
         rect.min + vec2(10.0, 4.0),
         pos2(rect.right() - 10.0, rect.top() + MOBILE_PLAYER_HEIGHT - 4.0),
     );
-    ui.painter().rect_filled(row, 14.0, theme::panel(0.42));
+    ui.painter().rect_filled(row, 14.0, theme::panel(0.29));
     ui.painter().rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
 
     let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));
@@ -1336,7 +1340,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let mut swipe_ui = ui.new_child(egui::UiBuilder::new().max_rect(song));
     swipe_ui.set_clip_rect(song.intersect(ui.clip_rect()));
     swipe_ui.multiply_opacity(1.0 - 0.42 * (offset.x.abs() / song.width().max(1.0)));
-    let cover = Rect::from_center_size(pos2(song.left() + 27.0, song.center().y), Vec2::splat(40.0));
+    let cover = Rect::from_center_size(pos2(song.left() + 30.0, song.center().y - 1.0), Vec2::splat(37.0));
     let show_cover = !app.np_open || app.np_tab == NpTab::Art;
     if show_cover {
         paint_cover(&swipe_ui, cover.translate(offset), &track.thumbs, 7.0, 1.0);

@@ -723,7 +723,7 @@ pub fn default_chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
 /// The size to fetch an image at for `px` pixels: rounded up to a few fixed steps, so
 /// resizing the window doesn't fetch a new size every frame and small covers (rows,
 /// sidebar, player bar) share one download.
-fn fetch_px(px: u32) -> u32 {
+pub(super) fn fetch_px(px: u32) -> u32 {
     const STEPS: [u32; 9] = [60, 120, 180, 240, 360, 544, 720, 960, 1200];
     STEPS.into_iter().find(|&s| s >= px).unwrap_or(1200)
 }
@@ -732,7 +732,7 @@ fn fetch_px(px: u32) -> u32 {
 /// last for the same cover. A cover that changes size (going full screen, resizing the
 /// window) keeps showing instead of blanking until the new size arrives, or for good
 /// if that download fails.
-fn steady_url(ctx: &egui::Context, base: &str, px: u32) -> String {
+pub(super) fn steady_url(ctx: &egui::Context, base: &str, px: u32) -> String {
     let want = sized(base, px);
     let id = egui::Id::unique(("cover-shown", base));
     let ready = matches!(egui::Image::new(want.as_str()).load_for_size(ctx, Vec2::splat(px as f32)), Ok(egui::load::TexturePoll::Ready { .. }));
@@ -2334,7 +2334,7 @@ pub(super) enum ShelfDrag {
 
 /// Observe horizontal gestures without taking the page's vertical drag target.
 pub(super) fn page_horizontal_gesture(ui: &Ui) -> bool {
-    let id = egui::Id::new("mobile-page-axis");
+    let id = egui::Id::unique("mobile-page-axis");
     let mut state = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2, Option<bool>)>(id));
     let mut sideways = state.is_some_and(|(_, _, axis)| axis == Some(true));
     for event in ui.input(|input| input.events.clone()) {

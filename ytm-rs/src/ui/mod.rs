@@ -2323,9 +2323,9 @@ impl eframe::App for App {
                     let footer = viewport.with_min_y(start);
                     let painter = egui::Painter::new(ctx.clone(), layer, viewport);
 
-                    let nav_shade = Color32::from_black_alpha(222);
+                    let nav_shade = Color32::from_black_alpha(56);
                     shell::vgradient(&painter, footer.with_max_y(rect.top()), Color32::TRANSPARENT, nav_shade);
-                    shell::vgradient(&painter, footer.with_min_y(rect.top()), nav_shade, Color32::from_black_alpha(247));
+                    shell::vgradient(&painter, footer.with_min_y(rect.top()), nav_shade, Color32::from_black_alpha(96));
                     let mut nav = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(rect));
                     nav.interact(rect, egui::Id::unique("mobile-nav-touch"), egui::Sense::click());
                     shell::mobile_nav(self, &mut nav);
