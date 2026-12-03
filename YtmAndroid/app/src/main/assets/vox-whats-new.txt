@@ -1,1 +1,2 @@
-Fixed a UI deadlock when pulling down the player menu.
+Made the mini-player and the full player transition as separate surfaces without switching controls mid-animation.
+Removed stale tab animation from Library navigation.

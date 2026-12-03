@@ -1310,14 +1310,6 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
 }
 
 pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
-    if app.np_open {
-        let opacity = ((ui.max_rect().height() - 108.0) / 46.0).clamp(0.0, 1.0);
-        if opacity > 0.0 {
-            ui.multiply_opacity(opacity);
-            super::nowplaying::mobile_controls(app, ui);
-        }
-        return;
-    }
     if app.current().is_none() { return; }
     let rect = ui.max_rect();
     let row = Rect::from_min_max(

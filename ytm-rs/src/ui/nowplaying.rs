@@ -24,9 +24,7 @@ pub fn layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("now-playing"))
 }
 
-pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
-    // A spring's overshoot isn't for this: past its place it would leave a gap at the bottom.
-    let t = theme::anim_bool_timed(ctx, "np-open", app.np_open && app.current().is_some(), app.look().app.np_open_secs).min(1.0);
+pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
     if t <= 0.001 {
         // Closed: nothing to decode for. It picks up from the music's place when opened.
         app.drop_cover_clip(now);
@@ -56,6 +54,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
     egui::Area::new(layer().id)
         .order(layer().order)
         .fixed_pos(sheet.min)
+        .constrain(!mobile)
         // While it's moving, the pointer stays with what's under it, so a click doesn't
         // flash the hand of whatever slides past.
         .interactable(t >= 1.0)
@@ -118,6 +117,13 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
                 child.set_clip_rect(sheet.intersect(screen));
             }
             body(app, &mut child, now);
+            if mobile && separate_player {
+                let footer = sheet.with_min_y(sheet.bottom() - bar_height);
+                let mut controls = ui.new_child(egui::UiBuilder::new()
+                    .scope_id(egui::Id::unique("mobile-now-playing-controls")).max_rect(footer));
+                controls.set_clip_rect(footer.intersect(screen));
+                mobile_controls(app, &mut controls);
+            }
             // A finger swiping down it closes it, as on the bar; not one dragging the
             // lyrics, the seek line or the window. After `body`, so those drags are known.
             let menu_open = ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("vox-player-menu-visible")).unwrap_or(false));

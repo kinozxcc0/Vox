@@ -2304,7 +2304,7 @@ impl eframe::App for App {
             // The top of the window, down to the search box's row: what's on it comes after.
             titlebar::drag_area(ui, egui::Rect::from_min_size(screen.min, egui::vec2(screen.width(), titlebar::HEIGHT)), "main");
         }
-        let mobile_dock = (compact_android && !self.fullscreen && np <= 0.001).then(|| {
+        let mobile_dock = (compact_android && !self.fullscreen && np < 1.0).then(|| {
             let layer = egui::LayerId::new(ui.layer_id().order, egui::Id::unique("mobile-dock"));
             ctx.set_sublayer(ui.layer_id(), layer);
             layer
@@ -2336,7 +2336,7 @@ impl eframe::App for App {
         };
         let show_player = !self.fullscreen || (compact_android && !self.video_full);
         let player_height = if show_player && compact_android && self.current().is_some() {
-            egui::lerp(shell::MOBILE_PLAYER_HEIGHT..=shell::MOBILE_NOW_PLAYING_HEIGHT, np)
+            if np < 1.0 { shell::MOBILE_PLAYER_HEIGHT } else { 0.0 }
         } else if show_player {
             self.bar_height(&ctx)
         } else {
@@ -2346,7 +2346,7 @@ impl eframe::App for App {
         // While now playing is up or on its way, it's one sheet over the whole window, the
         // part under the player bar included. The bar then goes on a layer of its own, kept
         // just above it, so the sheet slides up behind the bar instead of over it.
-        let over_np = (show_player && np > 0.001).then(|| {
+        let over_np = (show_player && !compact_android && np > 0.001).then(|| {
             let bar = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("player-bar"));
             ctx.set_sublayer(nowplaying::layer(), bar);
             bar
@@ -2559,7 +2559,7 @@ impl eframe::App for App {
         pages::settings_sheet(self, &ctx, screen.with_max_y(screen.bottom() - under_bar));
         if np > 0.001 {
             theme::set_mode(&ctx, false);
-            nowplaying::overlay(self, &ctx, now);
+            nowplaying::overlay(self, &ctx, now, np);
         } else if self.cover_clip.is_some() || self.video.is_some() {
             // Now playing's closed, and its own cleanup only runs while it's drawn.
             self.drop_cover_clip(now);
