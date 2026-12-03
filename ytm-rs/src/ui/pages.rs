@@ -27,7 +27,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         Page::Library(_) => Some(2),
         _ => None,
     };
-    let motion_id = egui::Id::new("mobile-page-slide");
+    let motion_id = egui::Id::unique("mobile-page-slide");
     let direction = ui.data_mut(|data| {
         let (previous, mut direction) = data.get_temp::<(Option<i8>, i8)>(motion_id).unwrap_or((None, 0));
         if previous != tab {
@@ -45,7 +45,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         let entering = last != app.page;
         let direction = if entering && matches!(&last, Page::Library(_)) {
             match &app.page {
-                Page::Library(LibTab::Saved) => -1_i8,
+                Page::Library(LibTab::Saved) => 0_i8,
                 Page::Library(_) => 1_i8,
                 _ => 0_i8,
             }

@@ -26,7 +26,13 @@ class VoxPlaybackService : Service() {
 
         internal fun finishPlaybackTask(context: android.content.Context) {
             // On some launchers Activity teardown arrives before onTaskRemoved.
-            activeService?.removePlaybackNotification()
+            val service = activeService
+            service?.removePlaybackNotification()
+            service?.stopSelf()
+            val installed = context.packageManager.getPackageInfo(context.packageName, 0)
+            val version = if (android.os.Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+            context.getSharedPreferences("vox-launch", MODE_PRIVATE).edit()
+                .putLong("recent-task-version", version).commit()
             context.getSystemService(NotificationManager::class.java)?.apply {
                 cancel(RustMusicMediaControls.NOTIFICATION)
                 cancel(410)
