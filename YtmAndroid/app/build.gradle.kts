@@ -11,11 +11,12 @@ android {
     }
 
     defaultConfig {
+        ndk { abiFilters += "arm64-v8a" }
         applicationId = "com.example.ytmandroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 37
-        versionName = "1.9.8"
+        versionCode = 38
+        versionName = "1.9.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

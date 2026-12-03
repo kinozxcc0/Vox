@@ -164,6 +164,7 @@ internal object VoxUpdater {
             val found = runCatching { readUpdate() }
             ui.post {
                 busy = false
+                if (found.isFailure) lastCheck = SystemClock.elapsedRealtime() - 840_000L
                 val current = activity ?: return@post
                 if (!manual && !isEnabled(current)) return@post
                 val update = found.getOrNull()
@@ -233,7 +234,7 @@ internal object VoxUpdater {
     }
 
     private fun readUpdate(): Update {
-        val metadata = connection("$RELEASES/latest/download/vox-update.json") { stream ->
+        val metadata = connection("$RELEASES/latest/download/vox-update.json", fresh = true) { stream ->
             val bytes = stream.readNBytesCompat(16385)
             require(bytes.size <= 16384)
             JSONObject(bytes.toString(Charsets.UTF_8).trimStart('\uFEFF'))
@@ -268,8 +269,12 @@ internal object VoxUpdater {
         return bytes.copyOf(length)
     }
 
-    private fun <T> connection(address: String, onLength: (Long) -> Unit = {}, read: (InputStream) -> T): T {
+    private fun <T> connection(address: String, fresh: Boolean = false, onLength: (Long) -> Unit = {}, read: (InputStream) -> T): T {
         val conn = URL(address).openConnection() as javax.net.ssl.HttpsURLConnection
+        if (fresh) {
+            conn.useCaches = false
+            conn.setRequestProperty("Cache-Control", "no-cache")
+        }
         conn.connectTimeout = 15_000
         conn.readTimeout = 20_000
         try {
