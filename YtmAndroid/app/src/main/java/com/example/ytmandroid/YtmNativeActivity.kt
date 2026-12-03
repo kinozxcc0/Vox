@@ -83,7 +83,7 @@ class YtmNativeActivity : NativeActivity() {
         overlay.setBackgroundColor(Color.rgb(12, 15, 25))
         overlay.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         overlay.isClickable = full
-        if (full) overlay.alpha = 0f
+        if (full) overlay.setBackgroundColor(Color.BLACK)
         launchOverlay = overlay
         overlay.elevation = 24f * resources.displayMetrics.density
         if (full) {
@@ -113,7 +113,11 @@ class YtmNativeActivity : NativeActivity() {
                     val progress = animator.animatedFraction
                     if (full) {
                         overlay.progress = progress
-                        overlay.alpha = smooth(progress * 5f) * (1f - smooth(progress * 5f - 4f))
+                        val intro = smooth(progress * 5f)
+                        overlay.setBackgroundColor(Color.rgb(
+                            (12f * intro).toInt(), (15f * intro).toInt(), (25f * intro).toInt()
+                        ))
+                        overlay.alpha = 1f - smooth(progress * 5f - 4f)
                         overlay.invalidate()
                     } else {
                         overlay.alpha = 1f - progress
@@ -239,7 +243,6 @@ class YtmNativeActivity : NativeActivity() {
         val startup = getSharedPreferences("vox-launch", MODE_PRIVATE)
         val version = if (Build.VERSION.SDK_INT >= 28) installedPackage.longVersionCode else installedPackage.versionCode.toLong()
         val recentTask = startup.getLong("recent-task-version", -1L) == version
-        startup.edit().remove("recent-task-version").apply()
         fullLaunchPending = !coldLaunchComplete && !recentTask && savedInstanceState == null
         coldLaunchComplete = true
         returningToApp = recentTask || savedInstanceState != null
@@ -315,6 +318,7 @@ class YtmNativeActivity : NativeActivity() {
     override fun onResume() {
         super.onResume()
         activityResumed = true
+        getSharedPreferences("vox-launch", MODE_PRIVATE).edit().remove("recent-task-version").apply()
         if (fullLaunchPending && window.decorView.hasWindowFocus()) {
             if (launchOverlay == null) showVoxLaunchAnimation(full = true)
         } else if (fullLaunchPending) {
@@ -636,6 +640,9 @@ class YtmNativeActivity : NativeActivity() {
 
     override fun onStop() {
         returningToApp = true
+        val installed = packageManager.getPackageInfo(packageName, 0)
+        val version = if (Build.VERSION.SDK_INT >= 28) installed.longVersionCode else installed.versionCode.toLong()
+        getSharedPreferences("vox-launch", MODE_PRIVATE).edit().putLong("recent-task-version", version).apply()
         clearVoxLaunchAnimation()
         VoxPlaybackService.playerVisible = false
         val listening = micSession.getAndSet(0)
@@ -718,14 +725,14 @@ class YtmNativeActivity : NativeActivity() {
     }
 
     override fun onDestroy() {
-        clearVoxLaunchAnimation()
-        VoxUpdater.destroy(this)
         // Home and Back move the task to the background. If Android finishes the
         // root activity first on task removal, exit before native teardown can block.
         if (isFinishing && isTaskRoot && !isChangingConfigurations) {
             VoxPlaybackService.finishPlaybackTask(this)
             return
         }
+        clearVoxLaunchAnimation()
+        VoxUpdater.destroy(this)
         micSession.set(0)
         micExecutor.shutdownNow()
         exportExecutor.shutdown()

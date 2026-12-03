@@ -1,4 +1,3 @@
-Quick logo fade when returning to Vox, with playback cleanup when dismissed from Recents.
-Sharper artwork, more room around mini-player artwork, and a smoother handoff to Now Playing.
-Player options sit at the bottom and show lyric settings on the Lyrics tab.
-Library Back navigation returns directly to the Library.
+Now Playing options sit flush with the bottom and can be dismissed by pulling down the handle.
+The cold-start splash covers the app until the final fade.
+Recents dismissal avoids blocking preference writes during playback shutdown.
