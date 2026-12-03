@@ -2666,9 +2666,19 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
                 let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
                 let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
                 ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
-                if gesture.dragged() { ctx.data_mut(|data| data.insert_temp(drag_id, gesture.total_drag_delta().unwrap_or_default().y.max(0.0))); }
-                let swipe_close = gesture.drag_stopped() && (dragged >= 28.0 || gesture.total_drag_delta().is_some_and(|delta| delta.y >= 28.0));
-                if gesture.drag_stopped() { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
+                let dragging = gesture.dragged();
+                let released = gesture.drag_stopped();
+                // The response reads egui's context. Read it before locking temp data.
+                let drag_y = if dragging || released {
+                    gesture.total_drag_delta().map_or(0.0, |delta| delta.y.max(0.0))
+                } else {
+                    0.0
+                };
+                if dragging {
+                    ctx.data_mut(|data| data.insert_temp(drag_id, drag_y));
+                }
+                let swipe_close = released && dragged.max(drag_y) >= 28.0;
+                if released { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
                 ui.add_space(12.0);
                 let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
                 let cover = Rect::from_min_size(header.min, vec2(48.0, 48.0));
