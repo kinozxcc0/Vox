@@ -781,6 +781,10 @@ impl App {
     pub(super) fn set_video_fullscreen(&mut self, ctx: &egui::Context, on: bool) {
         self.set_fullscreen(ctx, on);
         self.video_full = on;
+        #[cfg(target_os = "android")]
+        if on {
+            super::android_google::call_activity("enterVideoLandscape", None);
+        }
         super::nowplaying::wake_video_controls(ctx);
     }
 

@@ -89,7 +89,15 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         });
         area = area.id_salt(("mobile-page", &page, visit, generation, app.search_all_shown()))
             .scroll_source(ScrollSource { drag: if sideways { DragScroll::Never } else { DragScroll::Always }, ..ScrollSource::default() });
-        if entering || sideways || was_sideways != sideways {
+        let home_top = ui.data_mut(|data| {
+            let id = egui::Id::unique("vox-back-scroll-home");
+            let reset = data.get_temp::<bool>(id).unwrap_or(false) && page == Page::Home;
+            if reset { data.remove::<bool>(id); }
+            reset
+        });
+        if home_top {
+            area = area.vertical_scroll_offset(0.0);
+        } else if entering || sideways || was_sideways != sideways {
             let y = ui.data(|data| data.get_temp::<f32>(position_id).unwrap_or_default());
             area = area.vertical_scroll_offset(y);
         }
