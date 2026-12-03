@@ -46,7 +46,14 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     });
     let visit_id = motion_id.with("visit");
     let horizontal = mobile && direction != 0;
-    let t = if theme::anim_off() || (mobile && !horizontal && library_direction == 0) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
+    let progress = (((now - app.page_changed) / theme::secs(0.32)) as f32).clamp(0.0, 1.0);
+    let t = if theme::anim_off() || (mobile && !horizontal && library_direction == 0) {
+        1.0
+    } else if mobile {
+        progress * progress * (3.0 - 2.0 * progress)
+    } else {
+        theme::ease_out(progress)
+    };
     let rise = if mobile { 0.0 } else { app.look().app.page_rise_px * (1.0 - t) };
     if rise > 0.0 {
         ui.add_space(rise);
@@ -95,6 +102,8 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     let mut content = ui.new_child(egui::UiBuilder::new().max_rect(viewport.translate(vec2(offset, 0.0))));
     content.set_clip_rect(clip);
     let out = area.show(&mut content, |ui| {
+        #[cfg(target_os = "android")]
+        ui.data_mut(|data| data.remove::<bool>(super::android_vox::empty_library_id()));
         let edge = if super::shell::compact_android(ui.ctx()) { 0.0 } else { 20.0 };
         ui.set_max_width((ui.available_width() - edge).max(0.0));
         ui.add_space(if mobile { insets[0] } else { 18.0 * (1.0 - t) + insets[0] });
@@ -109,6 +118,10 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             Page::Settings => {}
             Page::Transfer => super::transfer::page(app, ui, now),
             Page::Jam => super::jam::page(app, ui),
+        }
+        #[cfg(target_os = "android")]
+        if ui.data(|data| data.get_temp::<bool>(super::android_vox::empty_library_id()).unwrap_or(false)) {
+            return;
         }
         ui.add_space(40.0 + insets[1]);
     });
@@ -656,6 +669,9 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
                 cards_shelf(ui, &app.liked, &mut app.actions, &id, title, strap, thumb, &cards);
             }
             ShelfKind::Songs { tracks, rows: n } => {
+                let varied = (cfg!(target_os = "android") && s.title.eq_ignore_ascii_case("song mixes"))
+                    .then(|| song_mix_order(ui, &id, app.page_changed, tracks));
+                let tracks = varied.as_deref().map(Vec::as_slice).unwrap_or(tracks);
                 let more = picks == Some(i) && !h.picks_loading && !h.picks_expanded;
                 if song_grid(ui, &rows, &app.liked, &mut app.actions, &id, title, s.strapline.as_deref(), tracks, if first == Some(i) { 4 } else { *n }, more) && more {
                     more_picks = tracks.last().map(|t| t.id.clone());
@@ -673,6 +689,35 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
     if loading_more {
         widgets::skeleton(ui, now, 1, CARD);
     }
+}
+
+/// Keep each visit's order fixed while scrolling and repainting the shelf.
+fn song_mix_order(ui: &Ui, shelf: &str, visit: f64, tracks: &[Track]) -> std::sync::Arc<Vec<Track>> {
+    use std::hash::{BuildHasher, Hash, Hasher, RandomState};
+    use std::sync::{Arc, OnceLock};
+    static ORDER: OnceLock<RandomState> = OnceLock::new();
+    let order = ORDER.get_or_init(RandomState::new);
+    let mut fingerprint = order.build_hasher();
+    for track in tracks {
+        track.id.hash(&mut fingerprint);
+    }
+    let revision = (visit.to_bits(), fingerprint.finish());
+    let key = egui::Id::unique("vox-song-mix-order").with(shelf);
+    if let Some((cached, tracks)) = ui.data(|data| data.get_temp::<((u64, u64), Arc<Vec<Track>>)>(key))
+        && cached == revision
+    {
+        return tracks;
+    }
+    let mut varied = tracks.to_vec();
+    varied.sort_by_cached_key(|track| {
+        let mut hash = order.build_hasher();
+        revision.0.hash(&mut hash);
+        track.id.hash(&mut hash);
+        hash.finish()
+    });
+    let varied = Arc::new(varied);
+    ui.data_mut(|data| data.insert_temp(key, (revision, varied.clone())));
+    varied
 }
 
 /// Cards scrolling sideways under a shelf's title.
@@ -1402,6 +1447,9 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                     if mobile && !tracks.is_empty() && !auto {
                         ui.end_row();
                     }
+                    if mobile && is_album {
+                        return;
+                    }
                     let more = widgets::more_pill(ui, crate::tr!("ui-more-options"));
                     widgets::menu_popup(&more).show(|ui| {
                         widgets::menu_body(ui, 190.0);
@@ -1574,34 +1622,78 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         ui.painter().text(base - vec2(0.0, 18.0), Align2::LEFT_BOTTOM, crate::tr!("status-subscribers", count = s, shown = crate::i18n::decimal(&compact(s))), theme::regular(14.0), theme::text_dim());
     }
     ui.add_space(18.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
-        play_pill(ui, acts, &Target::Artist(id.to_owned()), &header_tracks, &app.find, &app.page);
-        if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() && !header_tracks.is_empty() {
-            acts.push(Action::Shuffle(header_tracks.clone()));
-        }
-        #[cfg(not(target_os = "android"))]
-        if let Some(first) = header_tracks.first()
-            && pill(ui, crate::tr!("ui-radio"), Some(icon::RADIO), false).clicked() {
-                acts.push(Action::Radio(first.clone()));
+    #[cfg(target_os = "android")]
+    if mobile {
+        let target = Target::Artist(id.to_owned());
+        let playing = widgets::active_state(ui, &target);
+        let following = super::android_vox::saved("artist", &target);
+        let play = if playing == Some(true) { tr!("ui-pause") } else { tr!("ui-play") };
+        let follow = if following { "Unfollow artist" } else { "Follow artist" };
+        let gap = 6.0;
+        let full = ui.available_width();
+        let controls = [
+            (play, if playing == Some(true) { icon::PAUSE } else { icon::PLAY }, 0.27),
+            (tr!("ui-shuffle"), icon::SHUFFLE, 0.32),
+            (follow, if following { icon::CHECK } else { icon::LIST_PLUS }, 0.41),
+        ];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (index, (label, glyph, fraction)) in controls.into_iter().enumerate() {
+                let width = ((full - 2.0 * gap) * fraction).floor().max(1.0);
+                let (rect, response) = ui.allocate_exact_size(vec2(width, 46.0), Sense::click());
+                let response = widgets::named(response, label);
+                let (fill, ink) = if index == 0 {
+                    (theme::text(), theme::on_text())
+                } else {
+                    (theme::glass(if response.hovered() { 0.20 } else { 0.12 }), theme::text())
+                };
+                ui.painter().rect_filled(rect, 14.0, fill);
+                widgets::icon_at(ui, rect.center() - vec2(0.0, 8.0), glyph, 14.0, ink);
+                let text = widgets::galley(ui, label, theme::semibold(12.0), ink, (width - 8.0).max(1.0));
+                let x = rect.center().x - text.size().x * 0.5;
+                ui.painter().galley(pos2(x, rect.top() + 25.0), text, ink);
+                if response.clicked() {
+                    match index {
+                        0 if playing.is_some() => acts.push(Action::TogglePlay),
+                        0 if !header_tracks.is_empty() => acts.push(play_all(&app.find, &app.page, &header_tracks)),
+                        1 if !header_tracks.is_empty() => acts.push(Action::Shuffle(header_tracks.clone())),
+                        2 => acts.push(Action::Subscribe(!following)),
+                        _ => {}
+                    }
+                }
             }
-        #[cfg(target_os = "android")]
-        {
-            let following = super::android_vox::saved("artist", &Target::Artist(id.to_owned()));
-            let glyph = if following { icon::CHECK } else { icon::LIST_PLUS };
-            let hint = if following { "Unfollow artist" } else { "Follow artist" };
-            if pill(ui, "Follow artist", Some(glyph), false).on_hover_text(hint).clicked() {
-                acts.push(Action::Subscribe(!following));
+        });
+    }
+    if !mobile {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            play_pill(ui, acts, &Target::Artist(id.to_owned()), &header_tracks, &app.find, &app.page);
+            if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() && !header_tracks.is_empty() {
+                acts.push(Action::Shuffle(header_tracks.clone()));
             }
-        }
-        // Greyed out while a subscribe or unsubscribe runs: a click then wouldn't count.
-        #[cfg(not(target_os = "android"))]
-        if a.channel_id.is_some()
-            && ui.add_enabled_ui(!subscribing, |ui| pill(ui, if a.subscribed { crate::tr!("ui-subscribed") } else { crate::tr!("ui-subscribe") }, None, false)).inner.clicked()
-        {
-            acts.push(Action::Subscribe(!a.subscribed));
-        }
-    });
+            #[cfg(not(target_os = "android"))]
+            if let Some(first) = header_tracks.first()
+                && pill(ui, crate::tr!("ui-radio"), Some(icon::RADIO), false).clicked() {
+                    acts.push(Action::Radio(first.clone()));
+                }
+            #[cfg(target_os = "android")]
+            {
+                let following = super::android_vox::saved("artist", &Target::Artist(id.to_owned()));
+                let glyph = if following { icon::CHECK } else { icon::LIST_PLUS };
+                let hint = if following { "Unfollow artist" } else { "Follow artist" };
+                if pill(ui, "Follow artist", Some(glyph), false).on_hover_text(hint).clicked() {
+                    acts.push(Action::Subscribe(!following));
+                }
+            }
+            // Greyed out while a subscribe or unsubscribe runs: a click then wouldn't count.
+            #[cfg(not(target_os = "android"))]
+            if a.channel_id.is_some()
+                && ui.add_enabled_ui(!subscribing, |ui| pill(ui, if a.subscribed { crate::tr!("ui-subscribed") } else { crate::tr!("ui-subscribe") }, None, false)).inner.clicked()
+            {
+                acts.push(Action::Subscribe(!a.subscribed));
+            }
+        });
+    }
     if !top.is_empty() {
         ui.add_space(26.0);
         ui.horizontal(|ui| {

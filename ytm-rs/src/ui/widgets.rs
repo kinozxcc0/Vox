@@ -1344,9 +1344,12 @@ pub fn song_actions(ui: &mut Ui, t: &Track, liked: bool, remove: Option<usize>, 
 /// copy link, and download or show it in its folder.
 pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Action>) {
     let gap = 2.0;
-    let w = ((ui.available_width() - 4.0 * gap) / 5.0).floor();
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = gap;
+    let mobile = cfg!(target_os = "android");
+    let columns = if mobile { 3.0 } else { 5.0 };
+    let w = ((ui.available_width() - (columns - 1.0) * gap) / columns).floor().max(1.0);
+    let layout = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(mobile);
+    ui.with_layout(layout, |ui| {
+        ui.spacing_mut().item_spacing = vec2(gap, 4.0);
         let cell = |ui: &mut Ui, label: &str| {
             let (r, resp) = ui.allocate_exact_size(vec2(w, 36.0), Sense::click());
             let resp = named(resp, label).on_hover_text(label).on_hover_cursor(egui::CursorIcon::PointingHand);
@@ -1388,6 +1391,10 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
         }
         if icon(ui, icon::LIST_PLUS, crate::tr!("ui-add-playlist")) {
             acts.push(Action::AddToPlaylist(vec![t.clone()]));
+        }
+        if mobile {
+            ui.end_row();
+            ui.add_space((w + gap) * 0.5);
         }
         if icon(ui, icon::LINK, crate::tr!("ui-copy-link")) {
             acts.push(Action::Share(Target::Song(t.clone())));
@@ -1865,7 +1872,8 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         }
         x += thumb + 14.0;
     }
-    let right = rect.right() - 41.0 - rl.pad;
+    let hide_more = touch && o.number.is_some();
+    let right = rect.right() - if hide_more { rl.pad } else { 41.0 + rl.pad };
     let dim = theme::with_alpha(theme::text_dim(), rl.byline_alpha * opacity);
     let text_right = right - dur_w - rating_w;
     let avail = text_right - x;
@@ -1994,7 +2002,11 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     let more_id = base.id.with("more");
     let open_id = more_id.with("open");
     if touch || !rl.hover_menu || hovered || ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
-        let more = more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"));
+        let more = if hide_more {
+            resp.clone()
+        } else {
+            more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"))
+        };
         let mut actions = |ui: &mut Ui| {
             let before = acts.len();
             if let Some((from, length)) = o.queue_order.filter(|&(_, length)| !o.current && length > 1) {
@@ -2006,39 +2018,45 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
                 }
                 menu_divider(ui);
             }
-            song_actions(ui, t, o.liked, o.remove, acts);
+            if touch {
+                song_action_icons(ui, t, o.liked, acts);
+                menu_divider(ui);
+                if let Some(i) = o.remove
+                    && menu_action(ui, Some(icon::LIST_MINUS), crate::tr!("ui-remove-playlist"))
+                {
+                    acts.push(Action::RemoveFromPlaylist(vec![i]));
+                }
+                if crate::downloads::path(&t.id).is_some()
+                    && menu_action(ui, Some(icon::TRASH_2), "Delete Download")
+                {
+                    acts.push(Action::DeleteDownload(t.id.clone()));
+                }
+                song_action_rows(ui, t, acts, false);
+            } else {
+                song_actions(ui, t, o.liked, o.remove, acts);
+            }
             acts.len() != before
         };
         if touch {
             let id = more.id.with("song-sheet");
             let ctx = ui.ctx().clone();
-            if more.clicked() || resp.long_touched() {
-                ctx.data_mut(|data| data.insert_temp(id, true));
-            }
-            if ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false)) {
-                let screen = ctx.content_rect();
-                let width = (screen.width() - 32.0).clamp(1.0, 460.0);
-                let bottom_inset = (ctx.viewport_rect().bottom() - screen.bottom()).max(0.0);
-                let area = egui::Modal::default_area(id).anchor(Align2::CENTER_BOTTOM, vec2(0.0, -bottom_inset - 8.0));
-                let modal = egui::Modal::new(id).area(area)
-                    .frame(super::notes::surface().inner_margin(egui::Margin::same(14)))
-                    .backdrop_color(theme::shade(0.55)).show(&ctx, |ui| {
-                        ui.set_width(width);
-                        let close = ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(&t.title).font(theme::bold(17.0))).wrap());
-                                ui.label(egui::RichText::new(t.artist_line()).color(theme::text_dim()));
-                            });
-                            icon_button(ui, icon::X, 20.0, "Close", false).clicked()
-                        }).inner;
-                        menu_divider(ui);
-                        let selected = egui::ScrollArea::vertical().max_height(screen.height() * 0.55)
-                            .show(ui, |ui| actions(ui)).inner;
-                        close || selected
-                    });
-                if modal.inner || modal.should_close() {
-                    ctx.data_mut(|data| data.remove::<bool>(id));
+            let active = egui::Id::unique("vox-active-row-sheet");
+            if (!hide_more && more.clicked()) || resp.long_touched() {
+                if ctx.data(|data| data.get_temp::<egui::Id>(active)) != Some(id) && !theme::anim_off() {
+                    ctx.animate_bool_with_time(id.with("slide"), false, 0.20);
                 }
+                ctx.data_mut(|data| {
+                    if let Some(previous) = data.get_temp::<egui::Id>(active) {
+                        data.remove::<bool>(previous);
+                    }
+                    data.insert_temp(active, id);
+                    data.insert_temp(id, true);
+                });
+            }
+            if ctx.data(|data| data.get_temp::<egui::Id>(active)) == Some(id)
+                && !super::nowplaying::mobile_song_sheet(&ctx, id, t, false, actions)
+            {
+                ctx.data_mut(|data| data.remove::<egui::Id>(active));
             }
         } else {
             song_row_popup(&more, &resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
@@ -2316,7 +2334,12 @@ pub(super) fn h_scroll_with_drag<R>(
     if let Some(x) = held {
         area = area.horizontal_scroll_offset(x);
     } else if let Some(t) = target.or(coast) {
-        let v = ui.ctx().animate_value_with_time(anim_id, t, 0.35 * theme::speed());
+        let duration = 0.35 * theme::speed();
+        let v = ui.ctx().animate_value_with_time(anim_id, t, if cfg!(target_os = "android") && !theme::anim_off() {
+            duration.max(0.32)
+        } else {
+            duration
+        });
         area = area.horizontal_scroll_offset(v);
         if (v - t).abs() < 0.5 {
             stop_glide(ui.ctx());

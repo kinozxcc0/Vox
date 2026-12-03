@@ -287,13 +287,13 @@ class YtmNativeActivity : NativeActivity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
 
-        val content = findViewById<View>(android.R.id.content) ?: window.decorView
-        content.setOnApplyWindowInsetsListener { _, insets ->
+        val decor = window.decorView
+        decor.setOnApplyWindowInsetsListener { view, insets ->
             sendInsets(insets)
-            insets
+            view.onApplyWindowInsets(insets)
         }
-        content.rootWindowInsets?.let(::sendInsets)
-        content.requestApplyInsets()
+        decor.rootWindowInsets?.let(::sendInsets)
+        decor.requestApplyInsets()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backCallback = OnBackInvokedCallback {
@@ -690,9 +690,9 @@ class YtmNativeActivity : NativeActivity() {
             val flags = window.decorView.systemUiVisibility
             window.decorView.systemUiVisibility = if (enabled) flags or mask else flags and mask.inv()
         }
-        val content = findViewById<View>(android.R.id.content) ?: window.decorView
-        content.rootWindowInsets?.let(::sendInsets)
-        content.requestApplyInsets()
+        val decor = window.decorView
+        decor.rootWindowInsets?.let(::sendInsets)
+        decor.requestApplyInsets()
     }
 
     private fun sendInsets(insets: WindowInsets) {

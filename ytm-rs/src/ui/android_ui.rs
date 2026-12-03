@@ -83,7 +83,7 @@ pub(super) fn apply_window_insets(context: &egui::Context, raw: &mut egui::RawIn
             left: points(left),
             right: points(right),
             top: points(top) + 4.0,
-            bottom: points(bottom) + 8.0,
+            bottom: points(bottom) + 4.0,
         }));
     } else {
         // NativeActivity may receive its first frame before Android delivers WindowInsets.
@@ -92,7 +92,7 @@ pub(super) fn apply_window_insets(context: &egui::Context, raw: &mut egui::RawIn
             left: margin.left,
             right: margin.right,
             top: margin.top.max(28.0),
-            bottom: margin.bottom.max(52.0),
+            bottom: margin.bottom.max(24.0),
         }));
     }
 }

@@ -524,30 +524,39 @@ fn playlist_detail(app: &mut App, ui: &mut egui::Ui, playlist: &Playlist) {
     });
     if tracks.is_empty() {
         ui.add_space(12.0);
-        ui.vertical_centered(|ui| note(ui, "Add songs from any song’s options menu."));
+        empty_library(ui);
     }
     track_rows(app, ui, tracks, true);
 }
 
+pub(super) fn empty_library_id() -> egui::Id {
+    egui::Id::unique("vox-library-empty")
+}
+
 pub(super) fn empty_library(ui: &mut egui::Ui) {
-    use egui::{Align2, Sense, Stroke, pos2, vec2};
-    let height = (ui.clip_rect().bottom() - ui.cursor().min.y - 12.0).clamp(120.0, 800.0);
-    let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let center = room.center() - vec2(0.0, 24.0);
-    let stroke = Stroke::new(1.1, theme::glass(0.33));
+    use egui::{Align2, Stroke, pos2, vec2};
+    ui.data_mut(|data| data.insert_temp(empty_library_id(), true));
+    let clip = ui.clip_rect().intersect(ui.ctx().content_rect());
+    let top = ui.cursor().min.y.max(clip.top());
+    let bottom = (clip.bottom() - super::shell::MOBILE_NAV_HEIGHT
+        - super::shell::MOBILE_PLAYER_HEIGHT).max(top);
+    let label = pos2(clip.center().x, top + (bottom - top) * 0.44);
+    let corner = pos2(clip.right() - 12.0, top + 12.0);
+    let stroke = Stroke::new(1.0, theme::glass(0.28));
     let p = ui.painter();
     let point = |spoke: usize, radius: f32| {
-        let angle = std::f32::consts::TAU * spoke as f32 / 8.0;
-        center + vec2(angle.cos(), angle.sin()) * radius
+        let angle = std::f32::consts::FRAC_PI_2 * spoke as f32 / 5.0;
+        corner + vec2(-angle.cos(), angle.sin()) * radius
     };
-    for spoke in 0..8 {
-        p.line_segment([center, point(spoke, 29.0)], stroke);
-        for radius in [9.0, 17.0, 25.0] {
+    for spoke in 0..=5 {
+        p.line_segment([corner, point(spoke, 34.0)], stroke);
+    }
+    for radius in [10.0, 19.0, 28.0] {
+        for spoke in 0..5 {
             p.line_segment([point(spoke, radius), point(spoke + 1, radius)], stroke);
         }
     }
-    p.text(pos2(center.x, center.y + 54.0), Align2::CENTER_CENTER,
-        "Nothing in here", theme::semibold(17.0), theme::text_dim());
+    p.text(label, Align2::CENTER_CENTER, "Nothing in Here", theme::semibold(17.0), theme::text_dim());
 }
 
 pub(super) fn library(app: &mut App, ui: &mut egui::Ui, tab: LibTab) {

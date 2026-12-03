@@ -1461,7 +1461,26 @@ const CANDIDATES: &[(&str, u32)] = &[
     ("/System/Library/Fonts/Apple Symbols.ttf", 0),
 ];
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(target_os = "android")]
+const CANDIDATES: &[(&str, u32)] = &[
+    ("/system/fonts/NotoSansThai-Regular.ttf", 0),
+    ("/system/fonts/NotoSansThaiUI-Regular.ttf", 0),
+    ("/system/fonts/NotoSansThaiLooped-Regular.ttf", 0),
+    ("/system/fonts/NotoSansThai-VF.ttf", 0),
+    ("/system/fonts/NotoSansThaiLooped-VF.ttf", 0),
+    ("/system/fonts/NotoSansLao-Regular.ttf", 0),
+    ("/system/fonts/NotoSansKhmer-Regular.ttf", 0),
+    ("/system/fonts/NotoSansMyanmar-Regular.ttf", 0),
+    ("/system/fonts/NotoSansDevanagari-Regular.ttf", 0),
+    ("/system/fonts/NotoNaskhArabic-Regular.ttf", 0),
+    ("/system/fonts/NotoSansHebrew-Regular.ttf", 0),
+    ("/system/fonts/NotoSansCJK-Regular.ttc", 0),
+    ("/system/fonts/NotoSansCJK-Regular.ttc", 1),
+    ("/system/fonts/NotoSansCJK-Regular.ttc", 2),
+    ("/system/fonts/NotoSansCJK-Regular.ttc", 3),
+];
+
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "android"))))]
 const CANDIDATES: &[(&str, u32)] = &[
     ("/usr/share/fonts/noto/NotoSans-Regular.ttf", 0),
     ("/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", 0),
