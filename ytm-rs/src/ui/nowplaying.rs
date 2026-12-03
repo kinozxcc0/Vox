@@ -380,27 +380,33 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let heard = app.playing_track().cloned().unwrap_or_else(|| track.clone());
     let lyrics_menu = app.np_tab == NpTab::Lyrics && !no_lyrics;
     if cfg!(target_os = "android") {
-        let mut row = ui.new_child(egui::UiBuilder::new()
-            .scope_id(egui::Id::unique("np-mobile-header"))
-            .max_rect(header)
+        let mut right = ui.new_child(egui::UiBuilder::new()
+            .scope_id(egui::Id::new("np-mobile-options")).max_rect(header)
             .layout(egui::Layout::right_to_left(egui::Align::Center)));
-        options_menu(app, &mut row, &heard, lyrics_menu, false);
-        if icon_button(&mut row, icon::LIST_MUSIC, 22.0, "Queue", app.queue_shown()).clicked() {
-            app.toggle_queue();
+        options_menu(app, &mut right, &heard, lyrics_menu, false);
+        let mut left = ui.new_child(egui::UiBuilder::new()
+            .scope_id(egui::Id::new("np-mobile-left")).max_rect(header)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)));
+        if icon_button(&mut left, icon::CHEVRON_DOWN, 19.0, "Minimize player", false).clicked() {
+            app.actions.push(Action::OpenNowPlaying(false));
         }
-        if icon_button(&mut row, icon::MIC_VOCAL, 23.0, crate::tr!("settings-lyrics"), app.np_tab == NpTab::Lyrics).clicked() {
-            app.np_tab = if app.np_tab == NpTab::Lyrics { NpTab::Art } else { NpTab::Lyrics };
-        }
-        let (glyph, label) = if app.fullscreen {
-            (icon::SHRINK, crate::tr!("player-exit-full-screen"))
-        } else {
-            (icon::EXPAND, crate::tr!("player-full-screen"))
-        };
-        if icon_button(&mut row, glyph, 20.0, label, false).clicked() {
+        let glyph = if app.fullscreen { icon::SHRINK } else { icon::EXPAND };
+        if icon_button(&mut left, glyph, 17.0, "Toggle fullscreen", app.fullscreen).clicked() {
             app.set_fullscreen(ui.ctx(), !app.fullscreen);
         }
-        if icon_button(&mut row, icon::CHEVRON_DOWN, 22.0, "Minimize player", false).clicked() {
-            app.actions.push(Action::OpenNowPlaying(false));
+        let pill = Rect::from_center_size(header.center(), vec2((header.width() * 0.48).min(174.0), 34.0));
+        ui.painter().rect_filled(pill, 17.0, theme::glass(0.18));
+        for (index, (tab, label)) in [(NpTab::Lyrics, "Lyrics"), (NpTab::UpNext, "Queue")].into_iter().enumerate() {
+            let item = Rect::from_min_size(pill.min + vec2(index as f32 * pill.width() / 2.0, 0.0),
+                vec2(pill.width() / 2.0, pill.height()));
+            let active = app.np_tab == tab;
+            if active {
+                ui.painter().rect_filled(item.shrink(2.0), 15.0, theme::with_alpha(app.accent_color(), 0.47));
+            }
+            ui.painter().text(item.center(), egui::Align2::CENTER_CENTER, label, theme::semibold(13.0), theme::text());
+            if named(ui.interact(item, ui.scope_id().with(("np-mode", index)), Sense::click()), label).clicked() {
+                app.np_tab = if active { NpTab::Art } else { tab };
+            }
         }
         return;
     }
@@ -652,6 +658,51 @@ fn panel_motion(app: &App, ctx: &egui::Context, track_id: &str, no_lyrics: bool,
     PanelMotion { tab: state.last_panel, p, panel_vis, art_vis }
 }
 
+pub(super) fn mobile_controls(app: &mut App, ui: &mut Ui) {
+    let Some(track) = app.playing_track().cloned().or_else(|| app.current().cloned()) else { return };
+    let bounds = ui.max_rect().shrink2(vec2(16.0, 4.0));
+    let title = bounds.with_max_x(bounds.right() - 118.0);
+    widgets::text_at_elided(ui, title.min, &track.title, theme::bold(20.0), theme::text(), title.width());
+    widgets::text_at_elided(ui, title.min + vec2(0.0, 25.0), &track.artist_line(),
+        theme::regular(13.0), theme::text_dim(), title.width());
+    for (index, (glyph, label)) in [(icon::HEART, "Like"), (icon::THUMBS_DOWN, "Dislike"), (icon::LIST_PLUS, "Add to playlist")].into_iter().enumerate() {
+        let center = pos2(bounds.right() - 98.0 + 39.0 * index as f32, bounds.top() + 21.0);
+        let active = index == 0 && app.heard_liked();
+        if cover_glyph(ui, center, glyph, 19.0, ["mobile-like", "mobile-dislike", "mobile-playlist"][index], label, active || index != 0).clicked() {
+            match index {
+                0 => if let Some(action) = app.heard_like_action(!active) { app.actions.push(action); },
+                1 => app.actions.push(Action::Dislike(track.clone())),
+                _ => app.actions.push(Action::AddToPlaylist(vec![track.clone()])),
+            }
+        }
+    }
+    let times = song_times(app, &track);
+    let seek = Rect::from_min_size(bounds.min + vec2(0.0, 47.0), vec2(bounds.width(), 18.0));
+    let seek_id = ui.scope_id().with("mobile-footer-seek");
+    seek_line(app, ui, seek, seek_id, times, theme::text());
+    widgets::time_at(ui, pos2(bounds.left(), seek.bottom() + 4.0), egui::Align2::LEFT_CENTER,
+        &super::fmt_time(times.0 as u32), theme::regular(11.0), theme::text_dim());
+    widgets::time_at(ui, pos2(bounds.right(), seek.bottom() + 4.0), egui::Align2::RIGHT_CENTER,
+        &super::fmt_time(times.1 as u32), theme::regular(11.0), theme::text_dim());
+    let at = |index: f32| pos2(bounds.left() + bounds.width() * index / 5.0, bounds.top() + 109.0);
+    let playing = app.playing() || app.buffering;
+    let repeat = app.queue.repeat;
+    let repeat_icon = if matches!(repeat, super::Repeat::One) { icon::REPEAT_1 } else { icon::REPEAT };
+    let fill = Color32::from_rgb(240, 233, 220);
+    ui.painter().circle_filled(at(2.5), 26.0, fill);
+    widgets::icon_at(ui, at(2.5), if playing { icon::PAUSE } else { icon::PLAY }, 23.0, Color32::from_gray(22));
+    let play = Rect::from_center_size(at(2.5), vec2(54.0, 54.0));
+    if named(ui.interact(play, ui.scope_id().with("mobile-footer-play"), Sense::click()), if playing { "Pause" } else { "Play" }).clicked() {
+        app.actions.push(Action::TogglePlay);
+    }
+    if cover_glyph(ui, at(0.5), icon::SHUFFLE, 20.0, "mobile-shuffle", "Shuffle", app.queue.shuffled()).clicked() { app.toggle_shuffle(); }
+    if cover_glyph(ui, at(1.5), icon::SKIP_BACK, 22.0, "mobile-prev", "Previous", true).clicked() { app.prev(); }
+    if cover_glyph(ui, at(3.5), icon::SKIP_FORWARD, 22.0, "mobile-next", "Next", true).clicked() { app.next(); }
+    if cover_glyph(ui, at(4.5), repeat_icon, 20.0, "mobile-repeat", "Repeat", !matches!(repeat, super::Repeat::Off)).clicked() {
+        app.queue.repeat = repeat.next();
+    }
+}
+
 /// What's under the header: the video, or the cover and the panel beside it.
 #[allow(clippy::too_many_arguments)]
 fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::Track, video: Option<&crate::model::Track>, video_lyrics: bool, no_lyrics: bool, now: f64) {
@@ -665,13 +716,16 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                 if let Some(video) = video {
                     video_stage(app, &mut panel, content, video);
                 } else {
-                    let room = (content.width() - 12.0).min(content.height() - 16.0).max(0.0);
-                    let style = &app.look().cover;
-                    let side = (room * style.size.clamp(0.55, 1.0))
-                        .min(art_max_px(style, app.fullscreen, None));
-                    let column = Rect::from_center_size(content.center(), vec2(content.width(), side));
-                    let px = (side * ui.ctx().pixels_per_point()) as u32;
-                    cover_column(app, &mut panel, column, track, no_lyrics, now, px, Some((side, 1.0)));
+                    let side = (content.width() - 16.0).min(content.height() - 16.0).max(1.0);
+                    let square = Rect::from_center_size(content.center(), vec2(side, side));
+                    panel.painter().rect_filled(square, 17.0, theme::glass(0.08));
+                    if let Some(thumb) = crate::model::pick_thumb(&track.thumbs, (side * ui.ctx().pixels_per_point()) as u32) {
+                        let width = thumb.width.max(1) as f32;
+                        let height = thumb.height.max(1) as f32;
+                        let artwork = Rect::from_center_size(square.center(), vec2(width, height) * (side / width.max(height)));
+                        widgets::paint_remote(&panel, &thumb.url, artwork, 17.0,
+                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    }
                 }
             }
             NpTab::Lyrics => lyrics_panel(app, &mut panel, content, now, true),
@@ -2548,7 +2602,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
             app.actions[asked + index] = rating;
         }
         menu_divider(ui);
-        if lyrics {
+        if lyrics && !mobile {
             lyric_options(app, ui);
             menu_divider(ui);
         }
@@ -2557,7 +2611,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
             menu_divider(ui);
         }
         // Not in a jam: pausing would pause everyone in it.
-        if !app.jam.active() {
+        if !mobile && !app.jam.active() {
             sleep_row(app, ui);
             menu_divider(ui);
         }
@@ -2570,35 +2624,39 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let ctx = ui.ctx().clone();
         let id = resp.id.with("playing-menu-sheet");
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
-        if !ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false)) { return false; }
+        let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
+        let shown = ctx.animate_bool_with_time(id.with("slide"), open, 0.24);
+        if !open && shown <= 0.001 { return false; }
+        let drag_id = id.with("swipe-down");
+        let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
         let screen = ctx.content_rect();
         let anchor = egui::Modal::default_area(id).anchor(egui::Align2::CENTER_BOTTOM,
-            vec2(0.0, screen.bottom() - ctx.viewport_rect().bottom() - 10.0));
+            vec2(0.0, screen.bottom() - ctx.viewport_rect().bottom() - 12.0 + (1.0 - shown) * screen.height() + dragged));
         let modal = egui::Modal::new(id).area(anchor)
             .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(22.0))
             .backdrop_color(theme::shade(0.46)).show(&ctx, |ui| {
                 ui.set_width((screen.width() - 52.0).clamp(1.0, 460.0));
-                ui.vertical_centered(|ui| {
-                    let (handle, _) = ui.allocate_exact_size(vec2(34.0, 4.0), Sense::hover());
-                    ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
-                });
+                let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
+                let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
+                ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
+                if gesture.dragged() { ctx.data_mut(|data| data.insert_temp(drag_id, gesture.total_drag_delta().unwrap_or_default().y.max(0.0))); }
+                let swipe_close = gesture.drag_stopped() && dragged >= 34.0;
+                if gesture.drag_stopped() { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
                 ui.add_space(12.0);
-                let close = ui.horizontal(|ui| {
-                    let (cover, _) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::hover());
-                    widgets::paint_cover(ui, cover, &track.thumbs, 10.0, 1.0);
-                    ui.vertical(|ui| {
-                        ui.add(egui::Label::new(egui::RichText::new(&track.title).font(theme::bold(16.0))).truncate());
-                        ui.add(egui::Label::new(egui::RichText::new(track.artist_line()).color(theme::text_dim())).truncate());
-                    });
-                    icon_button(ui, icon::X, 20.0, "Close", false).clicked()
-                }).inner;
+                let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+                let cover = Rect::from_min_size(header.min, vec2(48.0, 48.0));
+                widgets::paint_cover(ui, cover, &track.thumbs, 10.0, 1.0);
+                let title = pos2(cover.right() + 10.0, header.top() + 3.0);
+                let room = (header.right() - title.x - 44.0).max(1.0);
+                widgets::text_at_elided(ui, title, &track.title, theme::bold(16.0), theme::text(), room);
+                widgets::text_at_elided(ui, title + vec2(0.0, 22.0), &track.artist_line(), theme::regular(13.0), theme::text_dim(), room);
+                let close = cover_glyph(ui, pos2(header.right() - 16.0, header.center().y), icon::X, 19.0, "sheet-close", "Close", true).clicked();
                 menu_divider(ui);
                 let before = app.actions.len();
-                egui::ScrollArea::vertical().max_height(screen.height() * 0.50)
-                    .show(ui, |ui| panel(app, ui));
-                close || before != app.actions.len()
+                panel(app, ui);
+                swipe_close || close || before != app.actions.len()
             });
-        if modal.inner || modal.should_close() { ctx.data_mut(|data| data.remove::<bool>(id)); }
+        if modal.inner || modal.should_close() { ctx.data_mut(|data| data.insert_temp(id, false)); }
         return true;
     }
     widgets::menu_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {

@@ -72,6 +72,7 @@ class YtmNativeActivity : NativeActivity() {
     private var launchOverlay: View? = null
     private var launchAnimator: ValueAnimator? = null
     private var launchAudio: MediaPlayer? = null
+    private var launchWindow: android.app.Dialog? = null
     private var fullLaunchPending = false
     private var returningToApp = false
     private var activityResumed = false
@@ -85,8 +86,22 @@ class YtmNativeActivity : NativeActivity() {
         if (full) overlay.alpha = 0f
         launchOverlay = overlay
         overlay.elevation = 24f * resources.displayMetrics.density
-        addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
-        overlay.bringToFront()
+        if (full) {
+            launchWindow = android.app.Dialog(this).apply {
+                setCancelable(false)
+                setContentView(overlay)
+                window?.apply {
+                    setBackgroundDrawableResource(android.R.color.transparent)
+                    addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                    clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                }
+                show()
+                window?.setLayout(-1, -1)
+            }
+        } else {
+            addContentView(overlay, android.view.ViewGroup.LayoutParams(-1, -1))
+            overlay.bringToFront()
+        }
 
         fun play() {
             if (launchOverlay !== overlay) return
@@ -148,6 +163,8 @@ class YtmNativeActivity : NativeActivity() {
         launchAnimator?.removeAllUpdateListeners()
         launchAnimator?.cancel()
         launchAnimator = null
+        launchWindow?.dismiss()
+        launchWindow = null
         launchOverlay?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
         launchOverlay = null
     }
@@ -283,7 +300,7 @@ class YtmNativeActivity : NativeActivity() {
     fun openVoxInstallPermission() = runOnUiThread { VoxUpdater.openInstallSettings(this) }
 
     @Keep
-    fun showVoxWhatsNew() = runOnUiThread { VoxUpdater.showWhatsNew(this) }
+    fun showVoxWhatsNew() = runOnUiThread { VoxUpdater.checkNow(this) }
 
     override fun onResume() {
         super.onResume()

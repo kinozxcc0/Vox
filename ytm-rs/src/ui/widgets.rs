@@ -2333,6 +2333,35 @@ pub(super) enum ShelfDrag {
 }
 
 /// Observe horizontal gestures without taking the page's vertical drag target.
+pub(super) fn page_horizontal_gesture(ui: &Ui) -> bool {
+    let id = egui::Id::new("mobile-page-axis");
+    let mut state = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2, Option<bool>)>(id));
+    let mut sideways = state.is_some_and(|(_, _, axis)| axis == Some(true));
+    for event in ui.input(|input| input.events.clone()) {
+        let egui::Event::Touch { id: finger, phase, pos, .. } = event else { continue };
+        if phase == egui::TouchPhase::Start {
+            state = Some((finger, pos, None));
+            sideways = false;
+        }
+        let Some((active, start, axis)) = state.as_mut() else { continue };
+        if *active != finger { continue; }
+        match phase {
+            egui::TouchPhase::Move if axis.is_none() && (pos - *start).length() >= 8.0 => {
+                let delta = pos - *start;
+                *axis = Some(delta.x.abs() > delta.y.abs() * 1.25);
+                sideways = *axis == Some(true);
+            }
+            egui::TouchPhase::End | egui::TouchPhase::Cancel => { state = None; }
+            _ => {}
+        }
+    }
+    ui.data_mut(|data| {
+        if let Some(value) = state { data.insert_temp(id, value); }
+        else { data.remove::<(egui::TouchId, Pos2, Option<bool>)>(id); }
+    });
+    sideways
+}
+
 fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
     use egui::{Event, TouchId, TouchPhase};
     let events = ui.input(|input| input.events.clone());
