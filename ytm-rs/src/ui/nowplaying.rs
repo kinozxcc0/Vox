@@ -2625,21 +2625,26 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let id = resp.id.with("playing-menu-sheet");
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
         let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-        let shown = ctx.animate_bool_with_time(id.with("slide"), open, 0.24);
+        let shown = if theme::anim_off() { f32::from(u8::from(open)) } else {
+            ctx.animate_bool_with_time(id.with("slide"), open, 0.20)
+        };
         let visible = open || shown > 0.001;
         ctx.data_mut(|data| data.insert_temp(egui::Id::unique("vox-player-menu-visible"), visible));
         if !visible { return false; }
         let drag_id = id.with("swipe-down");
         let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
         let screen = ctx.content_rect();
-        let anchor = egui::Area::new(id)
-            .order(egui::Order::Foreground)
-            .movable(false)
-            .fixed_pos(pos2(screen.center().x, screen.bottom() + (1.0 - shown) * screen.height() + dragged))
-            .pivot(egui::Align2::CENTER_BOTTOM).constrain(false);
+        // Keep the layout width and height stable as the bottom sheet slides.
+        let slide = (1.0 - theme::ease_out(shown)) * 72.0;
+        let anchor = egui::Modal::default_area(id)
+            .anchor(egui::Align2::CENTER_BOTTOM, vec2(0.0,
+                screen.bottom() - ctx.viewport_rect().bottom() + slide + dragged.min(45.0)))
+            .constrain(false);
         let modal = egui::Modal::new(id).area(anchor)
             .frame(super::notes::surface().inner_margin(egui::Margin::same(16)).corner_radius(egui::CornerRadius { nw: 22, ne: 22, sw: 0, se: 0 }))
-            .backdrop_color(theme::shade(0.46)).show(&ctx, |ui| {
+            .backdrop_color(theme::shade(0.46 * shown)).show(&ctx, |ui| {
+                ui.multiply_opacity(shown);
+                if !open { ui.disable(); }
                 ui.set_width((screen.width() - 34.0).clamp(1.0, 540.0));
                 let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
                 let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));

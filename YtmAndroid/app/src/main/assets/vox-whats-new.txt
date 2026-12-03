@@ -1,5 +1,2 @@
-The mini-player follows the selected theme in Home, Explore, and Library.
-The account sidebar has larger text, icons, and tap targets.
-Explore displays moods and genres in two columns on Android.
-Desktop window and renderer controls are hidden on Android.
-The Android build packages only ARM64 libraries and verifies the APK before release.
+Improved YouTube Music visitor-data parsing and added a Retry button to the Home loading screen.
+Stabilized the three-dot player menu and shortened startup after a rapid same-version restart.
