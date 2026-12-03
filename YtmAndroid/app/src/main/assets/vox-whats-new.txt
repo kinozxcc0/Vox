@@ -1,4 +1,5 @@
-Artwork opens first, with an optional Video tab next to Lyrics and Queue.
-Android Back closes the player menu before returning to the mini-player. Home, Explore, and Library slide again.
-The mini-player has larger controls and readable text, with more of the theme showing through.
-Library empty views, update settings, version copy, and the Spinning Record theme have been updated.
+Clearer mini-player and navigation with a soft blur behind the controls on supported renderers.
+Swipe artwork to move to the next or previous song without moving album shelves.
+Video playback leaves the theme background on album artwork and retries at lower quality when needed.
+The Spinning Record view removes its square backing.
+Updated translucent Settings, update prompts, and account dialogs.

@@ -112,6 +112,10 @@ pub(super) fn swipe_mobile_bar(app: &mut App, ctx: &egui::Context, song: Rect) {
     handle_swipe(app, ctx, song, "mobile-bar", None, true);
 }
 
+pub(super) fn swipe_mobile_artwork(app: &mut App, ctx: &egui::Context, art: Rect, under: egui::Id) {
+    handle_swipe(app, ctx, art, "mobile-artwork", Some(under), true);
+}
+
 fn handle_swipe(app: &mut App, ctx: &egui::Context, area: Rect, key: &str, under: Option<egui::Id>, horizontal: bool) {
     let id = egui::Id::unique(("swipe", key));
     let (events, now) = ctx.input(|i| (i.events.clone(), i.time));
@@ -133,7 +137,7 @@ fn handle_swipe(app: &mut App, ctx: &egui::Context, area: Rect, key: &str, under
     }
     match swiped {
         Some(Direction::Up) if !app.np_open && app.current().is_some() => app.actions.push(Action::OpenNowPlaying(true)),
-        Some(Direction::Down) if app.np_open => app.actions.push(Action::OpenNowPlaying(false)),
+        Some(Direction::Down) if app.np_open && key != "mobile-artwork" => app.actions.push(Action::OpenNowPlaying(false)),
         Some(direction @ (Direction::Left | Direction::Right)) if app.current().is_some() => {
             let before = app.current_id().map(str::to_owned);
             let forward = direction == Direction::Left;

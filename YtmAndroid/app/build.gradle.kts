@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.ytmandroid"
         minSdk = 26
         targetSdk = 36
-        versionCode = 43
-        versionName = "1.9.14"
+        versionCode = 44
+        versionName = "1.9.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

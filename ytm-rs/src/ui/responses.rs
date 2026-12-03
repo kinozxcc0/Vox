@@ -247,7 +247,11 @@ impl App {
                     if none {
                         // Not the picture from before a change of quality, frozen.
                         self.video_frame = None;
-                        self.toast(crate::tr!("status-video-unavailable"));
+                        if cfg!(target_os = "android") && max_height > 360 {
+                            super::nowplaying::set_video_quality(self, 360);
+                        } else {
+                            self.toast(crate::tr!("status-video-unavailable"));
+                        }
                     }
                 }
             }

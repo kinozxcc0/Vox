@@ -32,7 +32,7 @@ internal class VoxAccountDialog(
     private val ink = Color.rgb(Color.red(foreground), Color.green(foreground), Color.blue(foreground))
     private val tint = Color.rgb(Color.red(accent), Color.green(accent), Color.blue(accent))
     private val secondary = blend(ink, panel, 0.29f)
-    private val fieldColor = blend(panel, ink, 0.075f)
+    private val fieldColor = blend(panel, ink, 0.12f)
     private val borderColor = blend(panel, ink, 0.16f)
 
     // This keeps native forms above the keyboard on Android 8 and 9 too.
@@ -43,14 +43,15 @@ internal class VoxAccountDialog(
 
     init {
         val scroll = ScrollView(context).apply {
-            this.background = rounded(panel, 24, borderColor)
+            val glass = Color.argb(222, Color.red(panel), Color.green(panel), Color.blue(panel))
+            this.background = rounded(glass, 24, borderColor)
             isFillViewport = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             addView(body, LinearLayout.LayoutParams(-1, -2))
         }
         dialog.setContentView(scroll)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-        dialog.window?.setDimAmount(0.57f)
+        dialog.window?.setDimAmount(0.32f)
         dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         configureKeyboard()
     }
