@@ -120,7 +120,8 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64) {
             body(app, &mut child, now);
             // A finger swiping down it closes it, as on the bar; not one dragging the
             // lyrics, the seek line or the window. After `body`, so those drags are known.
-            if t >= 1.0 {
+            let menu_open = ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("vox-player-menu-visible")).unwrap_or(false));
+            if t >= 1.0 && !menu_open {
                 super::bar_swipe::swipe(app, ctx, rect, "now-playing", Some(sheet_id));
             }
         });
@@ -2625,11 +2626,15 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
         let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
         let shown = ctx.animate_bool_with_time(id.with("slide"), open, 0.24);
-        if !open && shown <= 0.001 { return false; }
+        let visible = open || shown > 0.001;
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique("vox-player-menu-visible"), visible));
+        if !visible { return false; }
         let drag_id = id.with("swipe-down");
         let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
         let screen = ctx.content_rect();
-        let anchor = egui::Modal::default_area(id)
+        let anchor = egui::Area::new(id)
+            .order(egui::Order::Foreground)
+            .movable(false)
             .fixed_pos(pos2(screen.center().x, screen.bottom() + (1.0 - shown) * screen.height() + dragged))
             .pivot(egui::Align2::CENTER_BOTTOM).constrain(false);
         let modal = egui::Modal::new(id).area(anchor)
@@ -2640,7 +2645,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
                 let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
                 ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
                 if gesture.dragged() { ctx.data_mut(|data| data.insert_temp(drag_id, gesture.total_drag_delta().unwrap_or_default().y.max(0.0))); }
-                let swipe_close = gesture.drag_stopped() && dragged >= 34.0;
+                let swipe_close = gesture.drag_stopped() && (dragged >= 28.0 || gesture.total_drag_delta().is_some_and(|delta| delta.y >= 28.0));
                 if gesture.drag_stopped() { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
                 ui.add_space(12.0);
                 let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());

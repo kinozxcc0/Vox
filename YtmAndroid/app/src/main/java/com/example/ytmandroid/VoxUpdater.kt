@@ -242,8 +242,19 @@ internal object VoxUpdater {
         val hash = metadata.getString("sha256")
         require(tag.matches(Regex("v[0-9]+\\.[0-9]+\\.[0-9]+")) && hash.matches(Regex("[a-fA-F0-9]{64}")))
         val notes = metadata.optJSONArray("notes")
-        return Update(tag, metadata.getLong("versionCode"), hash,
-            (0 until minOf(notes?.length() ?: 0, 12)).mapNotNull { notes?.optString(it)?.take(400) }.filter { it.isNotBlank() })
+        val releaseNotes = (0 until minOf(notes?.length() ?: 0, 12)).mapNotNull { index ->
+            // Older release manifests serialized PowerShell file metadata alongside the line.
+            val raw = notes?.opt(index)
+            val line = when (raw) {
+                is JSONObject -> raw.opt("value") as? String
+                is String -> if (raw.trimStart().startsWith("{")) {
+                    runCatching { JSONObject(raw).opt("value") as? String }.getOrNull()
+                } else raw
+                else -> null
+            }
+            line?.trim()?.take(400)?.takeIf { it.isNotBlank() }
+        }
+        return Update(tag, metadata.getLong("versionCode"), hash, releaseNotes)
     }
 
     private fun InputStream.readNBytesCompat(limit: Int): ByteArray {
