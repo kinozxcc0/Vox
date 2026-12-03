@@ -318,7 +318,7 @@ pub enum Action {
     /// Delete an uploaded song from the account, after asking.
     DeleteUpload(Track),
     #[cfg(target_os = "android")]
-    RemoveSavedAlbum(crate::model::Card),
+    RemoveSavedCollection(&'static str, crate::model::Card),
     SaveCollection(String, bool),
     /// Subscribe to the open artist (true), or unsubscribe.
     Subscribe(bool),
@@ -1619,6 +1619,8 @@ impl App {
             self.go(Page::Library(LibTab::Playlists));
         } else if self.page == Page::Library(LibTab::Playlists) && android_vox::playlist_open() {
             android_vox::close_playlist();
+        } else if matches!(&self.page, Page::Library(tab) if *tab != LibTab::Saved && *tab != LibTab::History) {
+            self.go(Page::Library(LibTab::Saved));
         } else if self.page == Page::Transfer && transfer::close_review(self) {
             // Return to all transfer matches before leaving the transfer page.
         } else if self.back.is_empty() && self.search_all_shown().is_none() && self.page != Page::Home {

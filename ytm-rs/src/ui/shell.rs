@@ -1337,7 +1337,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let edge = look.chrome.bar_border_alpha.unwrap_or(0.14);
     ui.painter().rect_stroke(row, radius, egui::Stroke::new(1.0, theme::glass(edge)), egui::StrokeKind::Inside);
 
-    let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));
+    let progress = Rect::from_min_size(row.min + vec2(12.0, 1.0), vec2(row.width() - 24.0, 16.0));
     let content = row.with_min_y(progress.bottom());
     let next = Rect::from_center_size(pos2(row.right() - 24.0, content.center().y), vec2(40.0, content.height()));
     let play = next.translate(vec2(-42.0, 0.0));
@@ -1435,7 +1435,7 @@ fn mobile_progress(app: &mut App, ui: &Ui, rect: Rect) {
     ui.painter().rect_filled(line.with_max_x(line.left() + width * fraction), 1.5, accent);
 
     if app.seek_drag.is_some() || app.seek_knob_always {
-        ui.painter().circle_filled(pos2(line.left() + width * fraction, line.center().y), 5.0, accent);
+        ui.painter().circle_filled(pos2(line.left() + width * fraction, line.center().y), 4.0, accent);
     }
     let response = named(ui.interact(rect, ui.scope_id().with("mobile-seek"), Sense::click_and_drag()), crate::tr!("ui-seek"));
     if let Some(pointer) = response.interact_pointer_pos() {
@@ -1544,10 +1544,9 @@ pub(super) fn profile_drawer(app: &mut App, ctx: &egui::Context, region: Rect) {
                     ui.horizontal(|ui| {
                         let (avatar, _) = ui.allocate_exact_size(Vec2::splat(54.0), Sense::hover());
                         ui.painter().circle_filled(avatar.center(), 27.0, theme::glass(0.14));
+                        icon_at(ui, avatar.center(), icon::USER, 25.0, theme::text());
                         if let Some(url) = vox_avatar.as_deref().or(app.account_avatar.as_deref()) {
-                            widgets::paint_circle_avatar(ui, url, avatar);
-                        } else {
-                            icon_at(ui, avatar.center(), icon::USER, 25.0, theme::text());
+                            widgets::paint_circle_avatar(ui, url.trim(), avatar);
                         }
                         let name = vox_account.as_deref().or(app.account_name.as_deref()).unwrap_or("Vox account");
                         ui.add(egui::Label::new(egui::RichText::new(name).font(theme::semibold(19.0))).truncate());

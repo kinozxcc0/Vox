@@ -321,25 +321,34 @@ internal object VoxUpdater {
             val digest = MessageDigest.getInstance("SHA-256")
             var downloadLength = -1L
             var reported = 0L
-            connection("$RELEASES/download/${update.tag}/Vox.apk", fresh = true, onLength = { totalBytes ->
-                downloadLength = totalBytes
-            }) { stream ->
-                apk.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val length = stream.read(buffer)
-                        if (length < 0) break
-                        total += length
-                        require(total <= MAX_APK_BYTES)
-                        digest.update(buffer, 0, length)
-                        output.write(buffer, 0, length)
-                        if (downloadLength > 0 && total - reported >= 256 * 1024) {
-                            reported = total
-                            progress(context, (100 * total / downloadLength).toInt().coerceIn(0, 100))
+            fun download(name: String) {
+                connection("$RELEASES/download/${update.tag}/$name", fresh = true, onLength = { totalBytes ->
+                    downloadLength = totalBytes
+                }) { stream ->
+                    apk.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val length = stream.read(buffer)
+                            if (length < 0) break
+                            total += length
+                            require(total <= MAX_APK_BYTES)
+                            digest.update(buffer, 0, length)
+                            output.write(buffer, 0, length)
+                            if (downloadLength > 0 && total - reported >= 256 * 1024) {
+                                reported = total
+                                progress(context, (100 * total / downloadLength).toInt().coerceIn(0, 100))
+                            }
                         }
                     }
                 }
+            }
+            try {
+                download("Vox-${update.tag.removePrefix("v")}.apk")
+            } catch (_: java.io.FileNotFoundException) {
+                digest.reset()
+                reported = 0L
+                download("Vox.apk")
             }
             if (!digest.digest().joinToString("") { "%02x".format(it) }.equals(update.sha256, true)) {
                 throw UpdateVerificationException("The downloaded APK does not match the Vox release checksum.")

@@ -1,5 +1,6 @@
-Albums and playlists have larger covers, metadata underneath, and six evenly arranged controls.
-Artwork and Lyrics share one player menu with larger text.
-Now Playing artwork follows the same swipe animation as the mini-player.
-Album and playlist cards can add their tracks to a playlist.
-Vox uses Server in Android toasts and adds a louder normalization mode with peak limiting.
+Player menus have larger text and six aligned shortcuts.
+Video controls fade out after three seconds and return when you tap the video.
+Playback notifications use Android media styling and clearer album artwork.
+Collection search fills its row. Saved collections offer removal, and Android Back matches Library's back button.
+The mini-player seek knob has more clearance and the profile keeps a fallback avatar.
+Public APK downloads include the version in the filename.

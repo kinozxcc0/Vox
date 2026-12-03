@@ -4,7 +4,7 @@ Vox is a touch-friendly Android port of [ytm-rs](https://github.com/grapedjuice/
 
 ## Get Vox
 
-Download **Vox.apk** from [GitHub Releases](https://github.com/kinozxcc0/Vox/releases/latest). Open it on your phone and follow Android’s installation prompts. Release builds are for **ARM64 (arm64-v8a)**. The app declares **Android 8.0 (API 26)** as its minimum Android version.
+Download the versioned APK (**Vox-x.x.x.apk**) from [GitHub Releases](https://github.com/kinozxcc0/Vox/releases/latest). Open it on your phone and follow Android’s installation prompts. Release builds are for **ARM64 (arm64-v8a)**. The app declares **Android 8.0 (API 26)** as its minimum Android version.
 
 For in-app updates, open **Settings → About Vox → Updates**. See the [Vox website](https://vox-ytm-rs.vercel.app/) for project information.
 

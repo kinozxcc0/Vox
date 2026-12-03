@@ -426,23 +426,25 @@ internal class VoxAccount(
         displayName = metadata?.optString("vox_display_name").orEmpty().ifBlank {
             google?.optString("full_name").orEmpty().ifBlank { google?.optString("name").orEmpty() }
         }
+        val googleAvatar = sequenceOf(google?.optString("avatar_url"), google?.optString("picture"),
+            metadata?.optString("avatar_url"), metadata?.optString("picture"))
+            .filterNotNull()
+            .map(String::trim)
+            .firstOrNull { photo ->
+                val image = Uri.parse(photo)
+                val host = image.host.orEmpty()
+                image.scheme == "https" && (host == "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
+            }.orEmpty()
         avatar = if (metadata?.optBoolean("vox_avatar") == true) {
             val accountId = id(user)
             try {
-                useSession { api.avatarUrl(accountId, it) }
+                useSession { api.avatarUrl(accountId, it) }.ifBlank { googleAvatar }
             } catch (error: VoxAccountApi.Failure) {
                 if (error.status != 404) throw error
-                ""
+                googleAvatar
             }
         } else {
-            sequenceOf(google?.optString("avatar_url"), google?.optString("picture"),
-                metadata?.optString("avatar_url"), metadata?.optString("picture"))
-                .filterNotNull()
-                .firstOrNull { photo ->
-                    val image = Uri.parse(photo)
-                    val host = image.host.orEmpty()
-                    image.scheme == "https" && (host == "googleusercontent.com" || host.endsWith(".googleusercontent.com"))
-                }.orEmpty()
+            googleAvatar
         }
         // Publish the profile even if the network is slow while the library loads.
         state()
