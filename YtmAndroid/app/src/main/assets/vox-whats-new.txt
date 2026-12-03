@@ -1,3 +1,5 @@
-Now Playing options sit flush with the bottom and can be dismissed by pulling down the handle.
-The cold-start splash covers the app until the final fade.
-Recents dismissal avoids blocking preference writes during playback shutdown.
+The mini-player follows the selected theme in Home, Explore, and Library.
+The account sidebar has larger text, icons, and tap targets.
+Explore displays moods and genres in two columns on Android.
+Desktop window and renderer controls are hidden on Android.
+The Android build packages only ARM64 libraries and verifies the APK before release.

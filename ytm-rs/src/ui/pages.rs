@@ -778,17 +778,30 @@ fn mood_grid(ui: &mut Ui, g: &crate::ytm::MoodGroup, acts: &mut Vec<Action>) {
     arrive::item(ui, arr, 0, 10.0, |ui| shelf_header(ui, browse_label(&g.title), None, None, None));
     let gap = 14.0;
     let w = ui.available_width();
-    let cols = ((w + gap) / (190.0 + gap)).floor().max(1.0);
+    let cols = if cfg!(target_os = "android") { 2.0 } else { ((w + gap) / (190.0 + gap)).floor().max(1.0) };
     // A little under the exact share, so rounding never pushes the last one to a new line.
     let bw = ((w - gap * (cols - 1.0)) / cols - 0.5).max(60.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = vec2(gap, gap);
-        for (i, m) in g.moods.iter().enumerate() {
-            if arrive::item(ui, arr, 1 + i / 2, 10.0, |ui| mood_button(ui, m, bw)).clicked() {
-                acts.push(Action::Go(Page::Mood(m.params.clone())));
-            }
+    if cfg!(target_os = "android") {
+        for (row, pair) in g.moods.chunks(2).enumerate() {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = gap;
+                for mood in pair {
+                    if arrive::item(ui, arr, row + 1, 10.0, |ui| mood_button(ui, mood, bw)).clicked() {
+                        acts.push(Action::Go(Page::Mood(mood.params.clone())));
+                    }
+                }
+            });
         }
-    });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(gap, gap);
+            for (i, m) in g.moods.iter().enumerate() {
+                if arrive::item(ui, arr, 1 + i / 2, 10.0, |ui| mood_button(ui, m, bw)).clicked() {
+                    acts.push(Action::Go(Page::Mood(m.params.clone())));
+                }
+            }
+        });
+    }
 }
 
 /// A category's button: its name, and the stripe of its own colour down the left edge.
@@ -2449,7 +2462,7 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
         SettingsTab::General => {
             settings_language(app, ui);
             settings_song_info(app, ui);
-            settings_window(app, ui);
+            if !cfg!(target_os = "android") { settings_window(app, ui); }
         }
         SettingsTab::Downloads => settings_downloads(app, ui),
         SettingsTab::Shortcuts => {
@@ -2457,7 +2470,7 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             settings_shortcuts(ui);
         }
         SettingsTab::Advanced => {
-            settings_advanced(app, ui);
+            if !cfg!(target_os = "android") { settings_advanced(app, ui); }
             settings_section(ui, tr!("settings-network"), None, None, |ui| network(app, ui));
             // Last, as most apps keep it.
             settings_storage(app, ui);

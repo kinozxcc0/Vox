@@ -1324,8 +1324,17 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
         rect.min + vec2(10.0, 4.0),
         pos2(rect.right() - 10.0, rect.top() + MOBILE_PLAYER_HEIGHT - 4.0),
     );
-    ui.painter().rect_filled(row, 14.0, theme::panel(0.29));
-    ui.painter().rect_stroke(row, 14.0, egui::Stroke::new(1.0, theme::glass(0.14)), egui::StrokeKind::Inside);
+    let look = app.look();
+    let radius = look.chrome.radius.clamp(8.0, 24.0);
+    let alpha = look.app.bar_alpha.clamp(0.25, 0.82);
+    let tint = theme::lerp_color(base_color(app), app.accent_color(), 0.16);
+    if let Some(glass) = look.app.glass.bar.filter(|_| crate::shader::glass_ready() && !theme::light()) {
+        crate::shader::frost(ui.painter(), row, crate::shader::Frost { look: glass, radius, opacity: 1.0, fade: 0.0 });
+    }
+    ui.painter().rect_filled(row, radius, bar_fill(look, alpha));
+    ui.painter().rect_filled(row, radius, theme::with_alpha(tint, 0.19));
+    let edge = look.chrome.bar_border_alpha.unwrap_or(0.14);
+    ui.painter().rect_stroke(row, radius, egui::Stroke::new(1.0, theme::glass(edge)), egui::StrokeKind::Inside);
 
     let progress = Rect::from_min_size(row.min + vec2(12.0, -3.0), vec2(row.width() - 24.0, 19.0));
     let content = row.with_min_y(progress.bottom());
@@ -1532,15 +1541,15 @@ pub(super) fn profile_drawer(app: &mut App, ctx: &egui::Context, region: Rect) {
                 .inner_margin(egui::Margin::same(12)).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.horizontal(|ui| {
-                        let (avatar, _) = ui.allocate_exact_size(Vec2::splat(44.0), Sense::hover());
-                        ui.painter().circle_filled(avatar.center(), 22.0, theme::glass(0.14));
+                        let (avatar, _) = ui.allocate_exact_size(Vec2::splat(54.0), Sense::hover());
+                        ui.painter().circle_filled(avatar.center(), 27.0, theme::glass(0.14));
                         if let Some(url) = vox_avatar.as_deref().or(app.account_avatar.as_deref()) {
                             widgets::paint_circle_avatar(ui, url, avatar);
                         } else {
-                            icon_at(ui, avatar.center(), icon::USER, 22.0, theme::text());
+                            icon_at(ui, avatar.center(), icon::USER, 25.0, theme::text());
                         }
                         let name = vox_account.as_deref().or(app.account_name.as_deref()).unwrap_or("Vox account");
-                        ui.add(egui::Label::new(egui::RichText::new(name).font(theme::semibold(17.0))).truncate());
+                        ui.add(egui::Label::new(egui::RichText::new(name).font(theme::semibold(19.0))).truncate());
                     });
                     ui.add_space(6.0);
                     let label = if connected { "Manage Vox account" } else { "Sign in to Vox" };
@@ -1586,13 +1595,13 @@ fn open_mobile_settings(app: &mut App, ctx: &egui::Context, tab: super::pages::S
 
 #[cfg(target_os = "android")]
 fn profile_row(ui: &mut Ui, glyph: char, label: &str) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 44.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
     if response.hovered() || response.is_pointer_button_down_on() {
         ui.painter().rect_filled(rect, 8.0, theme::glass(0.10));
     }
-    icon_at(ui, pos2(rect.left() + 15.0, rect.center().y), glyph, 17.0, theme::text());
-    widgets::text_at_elided(ui, pos2(rect.left() + 34.0, rect.center().y - 9.0), label,
-        theme::regular(14.0), theme::text(), rect.width() - 36.0);
+    icon_at(ui, pos2(rect.left() + 18.0, rect.center().y), glyph, 22.0, theme::text());
+    widgets::text_at_elided(ui, pos2(rect.left() + 44.0, rect.center().y - 11.0), label,
+        theme::regular(17.0), theme::text(), rect.width() - 48.0);
     widgets::named(response, label)
 }
 
