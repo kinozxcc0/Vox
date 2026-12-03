@@ -1,5 +1,6 @@
-Clearer mini-player and navigation with a soft blur behind the controls on supported renderers.
-Swipe artwork to move to the next or previous song without moving album shelves.
-Video playback leaves the theme background on album artwork and retries at lower quality when needed.
-The Spinning Record view removes its square backing.
-Updated translucent Settings, update prompts, and account dialogs.
+Home, Explore, and Library keep their full slides with smoother easing. Shelf scrolling and dock colors are steadier.
+Thai and other scripts use Android's fallback fonts where available.
+Library track menus match Now Playing, with three shortcuts per row and swipe down to close.
+Empty Library folders stay still, and the artist buttons fit on one row.
+Artwork and playback controls sit higher, and Song mixes reshuffle when you return to Home.
+Vox retries interrupted update downloads and explains verification failures.

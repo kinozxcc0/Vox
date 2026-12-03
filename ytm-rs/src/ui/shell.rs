@@ -1244,7 +1244,13 @@ pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 82.0;
 pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = 154.0;
 
 pub(super) fn compact_android(ctx: &egui::Context) -> bool {
-    cfg!(target_os = "android") && ctx.content_rect().width() < crate::MIN_SIZE[0]
+    let screen = ctx.content_rect();
+    cfg!(target_os = "android") && (screen.height() >= screen.width() || screen.width() < crate::MIN_SIZE[0])
+}
+
+pub(super) fn mobile_dock_tint(app: &App) -> Color32 {
+    let base = if theme::light() { theme::bg() } else { base_color(app) };
+    theme::lerp_color(base, app.accent_color(), 0.12)
 }
 
 pub(super) fn mobile_status_fade(painter: &egui::Painter, viewport: Rect, safe_top: f32) {
@@ -1323,10 +1329,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let look = app.look();
     let radius = look.chrome.radius.clamp(8.0, 24.0);
     let alpha = (look.app.bar_alpha * 0.65).clamp(0.22, 0.58);
-    let tint = theme::lerp_color(base_color(app), app.accent_color(), 0.16);
-    if let Some(glass) = look.app.glass.bar.filter(|_| crate::shader::glass_ready() && !theme::light()) {
-        crate::shader::frost(ui.painter(), row, crate::shader::Frost { look: glass, radius, opacity: 0.48, fade: 0.0 });
-    }
+    let tint = mobile_dock_tint(app);
     ui.painter().rect_filled(row, radius, bar_fill(look, alpha));
     ui.painter().rect_filled(row, radius, theme::with_alpha(tint, 0.19));
     let edge = look.chrome.bar_border_alpha.unwrap_or(0.14);

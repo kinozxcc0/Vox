@@ -1574,7 +1574,18 @@ impl App {
 
     #[cfg(target_os = "android")]
     fn go_back_on_android(&mut self, ctx: &egui::Context) {
-        if nowplaying::close_mobile_options(ctx) {
+        let closed_row_menu = ctx.data_mut(|data| {
+            let active = egui::Id::unique("vox-active-row-sheet");
+            if let Some(id) = data.get_temp::<egui::Id>(active)
+                && data.get_temp::<bool>(id).unwrap_or(false)
+            {
+                data.insert_temp(id, false);
+                data.remove::<f32>(id.with("swipe-down"));
+                return true;
+            }
+            false
+        });
+        if closed_row_menu || nowplaying::close_mobile_options(ctx) {
             return;
         } else if shell::profile_open(ctx) {
             shell::close_profile(ctx);
@@ -2173,9 +2184,7 @@ impl eframe::App for App {
             self.set_fullscreen(&ctx, false);
         }
         self.rating_settings.share_unlike_settings(&ctx, self.backend.api().epoch());
-        let touch_scroll = cfg!(target_os = "android") && ctx.input(|i| i.any_touches())
-            && ctx.dragged_id().is_some();
-        crate::shader::set_glass_on(self.glass_on && !touch_scroll);
+        crate::shader::set_glass_on(self.glass_on);
         let now = ctx.input(|i| i.time);
         self.sync_ratings(&ctx, now);
         recognize::popout(self, &ctx);
@@ -2330,13 +2339,11 @@ impl eframe::App for App {
                     let footer = viewport.with_min_y(start);
                     let painter = egui::Painter::new(ctx.clone(), layer, viewport);
 
-                    if crate::shader::glass_ready() {
-                        crate::shader::frost(&painter, footer, crate::shader::Frost {
-                            look: [14.0, 0.92, 1.0], radius: 0.0, opacity: 0.94, fade: -footer.height(),
-                        });
-                    }
-                    shell::vgradient(&painter, footer.with_max_y(rect.top()), Color32::TRANSPARENT, Color32::from_black_alpha(142));
-                    shell::vgradient(&painter, footer.with_min_y(rect.top()), Color32::from_black_alpha(142), Color32::from_black_alpha(190));
+                    // Use the playing theme tint instead of sampling sliding shelves.
+                    let tint = shell::mobile_dock_tint(self);
+                    let shoulder = (rect.top() - player_room).max(start);
+                    shell::vgradient(&painter, footer.with_max_y(shoulder), Color32::TRANSPARENT, theme::with_alpha(tint, 0.88));
+                    shell::vgradient(&painter, footer.with_min_y(shoulder), theme::with_alpha(tint, 0.88), tint);
                     let mut nav = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(rect));
                     nav.interact(rect, egui::Id::unique("mobile-nav-touch"), egui::Sense::click());
                     shell::mobile_nav(self, &mut nav);

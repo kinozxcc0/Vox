@@ -216,6 +216,8 @@ internal object VoxUpdater {
         runCatching { manager.notify(9912, notification) }
     }
 
+    private class UpdateVerificationException(message: String) : Exception(message)
+
     private fun install(screen: Activity, update: Update) {
         if (busy || committing) return
         busy = true
@@ -224,7 +226,11 @@ internal object VoxUpdater {
         worker.execute {
             val installer = context.packageManager.packageInstaller
             val ready = runCatching {
-                val apk = downloadVerified(context, update)
+                val apk = try {
+                    downloadVerified(context, update)
+                } catch (_: java.io.IOException) {
+                    downloadVerified(context, update)
+                }
                 try { prepareSession(context, installer, apk) } finally { apk.delete() }
             }
             ui.post {
@@ -232,7 +238,14 @@ internal object VoxUpdater {
                 progress(context, null, done = true)
                 val session = ready.getOrNull()
                 if (session == null) {
-                    message(context, "Vox could not download or verify the update.")
+                    val failure = ready.exceptionOrNull()
+                    android.util.Log.w("VoxUpdater", "Failed to prepare ${update.tag}", failure)
+                    val detail = when (failure) {
+                        is UpdateVerificationException -> failure.message.orEmpty()
+                        is java.io.IOException -> "Vox could not download the update. Try again when online."
+                        else -> "Vox could not prepare the update for Android to install."
+                    }
+                    message(context, detail)
                 } else {
                     committing = true
                     runCatching { commitSession(context, installer, session, update) }.onFailure {
@@ -302,7 +315,7 @@ internal object VoxUpdater {
             val digest = MessageDigest.getInstance("SHA-256")
             var downloadLength = -1L
             var reported = 0L
-            connection("$RELEASES/download/${update.tag}/Vox.apk", onLength = { totalBytes ->
+            connection("$RELEASES/download/${update.tag}/Vox.apk", fresh = true, onLength = { totalBytes ->
                 downloadLength = totalBytes
             }) { stream ->
                 apk.outputStream().use { output ->
@@ -322,14 +335,23 @@ internal object VoxUpdater {
                     }
                 }
             }
-            require(digest.digest().joinToString("") { "%02x".format(it) }.equals(update.sha256, true))
+            if (!digest.digest().joinToString("") { "%02x".format(it) }.equals(update.sha256, true)) {
+                throw UpdateVerificationException("The downloaded APK does not match the Vox release checksum.")
+            }
             val pm = context.packageManager
             val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
-            val candidate = requireNotNull(pm.getPackageArchiveInfo(apk.path, flags))
+            val candidate = pm.getPackageArchiveInfo(apk.path, flags)
+                ?: throw UpdateVerificationException("Android could not read the downloaded Vox APK.")
             val installed = pm.getPackageInfo(context.packageName, flags)
-            require(candidate.packageName == context.packageName && versionCode(candidate) == update.code && update.code > versionCode(installed))
+            if (candidate.packageName != context.packageName || versionCode(candidate) != update.code ||
+                update.code <= versionCode(installed)
+            ) {
+                throw UpdateVerificationException("The downloaded APK has an unexpected Vox package or version.")
+            }
             val expected = signers(installed)
-            require(expected.isNotEmpty() && expected == signers(candidate))
+            if (expected.isEmpty() || expected != signers(candidate)) {
+                throw UpdateVerificationException("The update signature differs from the installed Vox app.")
+            }
             return apk
         } catch (failure: Exception) {
             apk.delete()

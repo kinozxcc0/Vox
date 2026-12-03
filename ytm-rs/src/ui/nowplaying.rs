@@ -72,7 +72,8 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
     // Its content, where it sits once the sheet is up: above the bar, moving with the sheet.
     let separate_player = !app.fullscreen || (super::shell::compact_android(ctx) && !app.video_full);
     let bar_height = if mobile { super::shell::MOBILE_NOW_PLAYING_HEIGHT } else { app.bar_height(ctx) };
-    let content_h = if separate_player { screen.height() - bar_height } else { screen.height() };
+    let lift = if mobile && separate_player { (screen.height() * 0.035).clamp(8.0, 22.0) } else { 0.0 };
+    let content_h = if separate_player { (screen.height() - bar_height - lift).max(1.0) } else { screen.height() };
     let rect = Rect::from_min_size(sheet.min, vec2(sheet.width(), content_h));
     let look = app.look();
     let video_only = app.fullscreen && app.video_full;
@@ -149,7 +150,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             }
             body(app, &mut child, now);
             if mobile && separate_player {
-                let footer = sheet.with_min_y(sheet.bottom() - bar_height).translate(vec2(0.0, -6.0));
+                let footer = sheet.with_min_y(sheet.bottom() - bar_height).translate(vec2(0.0, -lift));
                 let mut controls = ui.new_child(egui::UiBuilder::new()
                     .scope_id(egui::Id::unique("mobile-now-playing-controls")).max_rect(footer));
                 controls.set_clip_rect(footer.intersect(screen));
@@ -2694,92 +2695,103 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let ctx = ui.ctx().clone();
         let id = mobile_options_id();
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
-        let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
-        let shown = if theme::anim_off() { f32::from(u8::from(open)) } else {
-            ctx.animate_bool_with_time(id.with("slide"), open, 0.20)
-        };
-        let visible = open || shown > 0.001;
+        let visible = mobile_song_sheet(&ctx, id, track, lyrics, |ui| {
+            let before = app.actions.len();
+            panel(app, ui);
+            before != app.actions.len()
+        });
         ctx.data_mut(|data| data.insert_temp(egui::Id::unique("vox-player-menu-visible"), visible));
-        if !visible { return false; }
-        let drag_id = id.with("swipe-down");
-        let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
-        let screen = ctx.content_rect();
-        let viewport = ctx.viewport_rect();
-        let height = (screen.height() * if lyrics { 0.73 } else { 0.57 }).max(1.0);
-        let top = screen.bottom() - height + (1.0 - theme::ease_out(shown)) * height
-            + dragged.min(height);
-        let sheet = Rect::from_min_max(pos2(screen.left(), top), pos2(screen.right(), top + height));
-        let closed = egui::Area::new(id.with("overlay"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(viewport.min)
-            .movable(false)
-            .constrain(false)
-            .show(&ctx, |ui| {
-                ui.set_min_size(viewport.size());
-                ui.set_clip_rect(viewport);
-                ui.painter().rect_filled(viewport, 0.0, theme::shade(0.46 * shown));
-                let outside = viewport.with_max_y(top.clamp(viewport.top(), viewport.bottom()));
-                let dismiss = ui.interact(outside, id.with("outside"), Sense::click()).clicked();
-                let background = sheet.with_max_y(viewport.bottom().max(sheet.bottom()));
-                ui.interact(background.intersect(viewport), id.with("surface"), Sense::click());
-                let frame = super::notes::surface().corner_radius(egui::CornerRadius {
-                    nw: 22, ne: 22, sw: 0, se: 0,
-                });
-                ui.painter().add(frame.paint(background));
-                let inner = sheet.shrink2(vec2(16.0, 10.0));
-                let mut sheet_ui = ui.new_child(egui::UiBuilder::new().scope_id(id.with("contents"))
-                    .max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
-                sheet_ui.set_clip_rect(inner.intersect(screen));
-                if !open { sheet_ui.disable(); }
-                let ui = &mut sheet_ui;
-                ui.set_width(inner.width());
-                let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
-                let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
-                ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
-                let dragging = gesture.dragged();
-                let released = gesture.drag_stopped();
-                // The response reads egui's context. Read it before locking temp data.
-                let drag_y = if dragging || released {
-                    gesture.total_drag_delta().map_or(0.0, |delta| delta.y.max(0.0))
-                } else {
-                    0.0
-                };
-                if dragging {
-                    ctx.data_mut(|data| data.insert_temp(drag_id, drag_y));
-                }
-                let swipe_close = released && dragged.max(drag_y) >= 28.0;
-                if released { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
-                ui.add_space(12.0);
-                let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
-                let cover = Rect::from_min_size(header.min, vec2(48.0, 48.0));
-                widgets::paint_cover(ui, cover, &track.thumbs, 10.0, 1.0);
-                let title = pos2(cover.right() + 10.0, header.top() + 3.0);
-                let room = (header.right() - title.x - 44.0).max(1.0);
-                widgets::text_at_elided(ui, title, &track.title, theme::bold(16.0), theme::text(), room);
-                widgets::text_at_elided(ui, title + vec2(0.0, 22.0), &track.artist_line(), theme::regular(13.0), theme::text_dim(), room);
-                let close = cover_glyph(ui, pos2(header.right() - 16.0, header.center().y), icon::X, 19.0, "sheet-close", "Close", true).clicked();
-                menu_divider(ui);
-                let before = app.actions.len();
-                egui::ScrollArea::vertical()
-                    .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-                    .max_height((inner.bottom() - ui.cursor().min.y - 8.0).max(1.0))
-                    .show(ui, |ui| panel(app, ui));
-                ui.add_space(10.0);
-                dismiss || swipe_close || close || before != app.actions.len()
-            }).inner;
-        if closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-            ctx.data_mut(|data| {
-                data.insert_temp(id, false);
-                data.remove::<f32>(drag_id);
-            });
-        }
-        return true;
+        return visible;
     }
     widgets::menu_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
         widgets::menu_body(ui, 256.0);
         panel(app, ui);
     });
     open
+}
+
+/// The Android song menu shared by Now Playing and track rows.
+pub(super) fn mobile_song_sheet(ctx: &egui::Context, id: egui::Id, track: &crate::model::Track,
+    tall: bool, panel: impl FnOnce(&mut Ui) -> bool) -> bool {
+    let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
+    let shown = if theme::anim_off() { f32::from(u8::from(open)) } else {
+        ctx.animate_bool_with_time(id.with("slide"), open, 0.20)
+    };
+    let visible = open || shown > 0.001;
+    if !visible { return false; }
+    let drag_id = id.with("swipe-down");
+    let dragged = ctx.data(|data| data.get_temp::<f32>(drag_id).unwrap_or_default());
+    let screen = ctx.content_rect();
+    let viewport = ctx.viewport_rect();
+    let fraction = if tall { 0.78 } else { 0.62 };
+    let height = (screen.height() * fraction).max(420.0).min(screen.height()).max(1.0);
+    let top = screen.bottom() - height + (1.0 - theme::ease_out(shown)) * height
+        + dragged.min(height);
+    let sheet = Rect::from_min_max(pos2(screen.left(), top), pos2(screen.right(), top + height));
+    let closed = egui::Area::new(id.with("overlay"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(viewport.min)
+        .movable(false)
+        .constrain(false)
+        .show(ctx, |ui| {
+            ui.set_min_size(viewport.size());
+            ui.set_clip_rect(viewport);
+            ui.painter().rect_filled(viewport, 0.0, theme::shade(0.46 * shown));
+            let outside = viewport.with_max_y(top.clamp(viewport.top(), viewport.bottom()));
+            let dismiss = ui.interact(outside, id.with("outside"), Sense::click()).clicked();
+            let background = sheet.with_max_y(viewport.bottom().max(sheet.bottom()));
+            ui.interact(background.intersect(viewport), id.with("surface"), Sense::click());
+            let frame = super::notes::surface().corner_radius(egui::CornerRadius {
+                nw: 22, ne: 22, sw: 0, se: 0,
+            });
+            ui.painter().add(frame.paint(background));
+            let inner = sheet.shrink2(vec2(16.0, 10.0));
+            let mut sheet_ui = ui.new_child(egui::UiBuilder::new().scope_id(id.with("contents"))
+                .max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)));
+            sheet_ui.set_clip_rect(inner.intersect(screen));
+            if !open { sheet_ui.disable(); }
+            let ui = &mut sheet_ui;
+            ui.set_width(inner.width());
+            let (handle_area, gesture) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::drag());
+            let handle = Rect::from_center_size(handle_area.center(), vec2(36.0, 4.0));
+            ui.painter().rect_filled(handle, 2.0, theme::glass(0.34));
+            let dragging = gesture.dragged();
+            let released = gesture.drag_stopped();
+            // The response reads egui's context. Read it before locking temp data.
+            let drag_y = if dragging || released {
+                gesture.total_drag_delta().map_or(0.0, |delta| delta.y.max(0.0))
+            } else {
+                0.0
+            };
+            if dragging {
+                ctx.data_mut(|data| data.insert_temp(drag_id, drag_y));
+            }
+            let swipe_close = released && dragged.max(drag_y) >= 28.0;
+            if released { ctx.data_mut(|data| data.remove::<f32>(drag_id)); }
+            ui.add_space(12.0);
+            let (header, _) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
+            let cover = Rect::from_min_size(header.min, vec2(48.0, 48.0));
+            widgets::paint_cover(ui, cover, &track.thumbs, 10.0, 1.0);
+            let title = pos2(cover.right() + 10.0, header.top() + 3.0);
+            let room = (header.right() - title.x - 44.0).max(1.0);
+            widgets::text_at_elided(ui, title, &track.title, theme::bold(16.0), theme::text(), room);
+            widgets::text_at_elided(ui, title + vec2(0.0, 22.0), &track.artist_line(), theme::regular(13.0), theme::text_dim(), room);
+            let close = cover_glyph(ui, pos2(header.right() - 16.0, header.center().y), icon::X, 19.0, "sheet-close", "Close", true).clicked();
+            menu_divider(ui);
+            let selected = egui::ScrollArea::vertical()
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+                .max_height((inner.bottom() - ui.cursor().min.y - 8.0).max(1.0))
+                .show(ui, panel).inner;
+            ui.add_space(10.0);
+            dismiss || swipe_close || close || selected
+        }).inner;
+    if closed || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        ctx.data_mut(|data| {
+            data.insert_temp(id, false);
+            data.remove::<f32>(drag_id);
+        });
+    }
+    true
 }
 
 /// The sleep timer on one row, with what's left on it; the choices open beside the menu.
