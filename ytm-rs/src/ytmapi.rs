@@ -12,6 +12,15 @@ use serde_json::{Value, json};
 use crate::locale::Locale;
 use crate::webmusic::{self, Session};
 
+fn config_value(html: &str, field: &str) -> Option<String> {
+    let key = format!("\"{field}\"");
+    html.match_indices(&key).find_map(|(start, _)| {
+        let value = html[start + key.len()..].trim_start().strip_prefix(':')?.trim_start();
+        let mut tokens = serde_json::Deserializer::from_str(value).into_iter::<String>();
+        tokens.next()?.ok().filter(|value| !value.is_empty())
+    })
+}
+
 const ORIGIN: &str = "https://music.youtube.com";
 /// Used until the live version is read from music.youtube.com.
 const FALLBACK_VERSION: &str = "1.20261006.10.00";
@@ -286,18 +295,22 @@ impl Api {
             .await?
             .error_for_status()?;
         // The visitor ID also arrives as a cookie; the page's ytcfg has it too.
-        let cookie = resp.headers().get_all("set-cookie").iter().find_map(|c| {
-            let v = c.to_str().ok()?.strip_prefix("__Secure-YEC=")?.split(';').next()?;
-            (!v.is_empty()).then(|| v.to_owned())
+        let cookie = resp.headers().get_all("set-cookie").iter().find_map(|header| {
+            let (name, value) = header.to_str().ok()?.split(';').next()?.split_once('=')?;
+            (name.trim() == "__Secure-YEC" && !value.is_empty())
+                .then(|| value.to_owned())
         });
         let html = resp.text().await?;
-        // The full page carries its region; the "not available" one is a short stub.
-        if !html.contains("\"INNERTUBE_CONTEXT_GL\"") && html.len() < 100_000 {
-            anyhow::bail!(Unavailable);
-        }
-        let visitor_data = cookie
-            .or_else(|| between(&html, "\"VISITOR_DATA\":\"", "\"").map(str::to_owned))
-            .ok_or_else(|| anyhow::anyhow!("no visitor data on the page"))?;
+        // A usable visitor ID matters more than the presence of the region field.
+        let visitor_data = config_value(&html, "VISITOR_DATA")
+            .or_else(|| config_value(&html, "visitorData"))
+            .or(cookie);
+        let Some(visitor_data) = visitor_data else {
+            if !html.contains("\"INNERTUBE_CONTEXT_GL\"") && html.len() < 100_000 {
+                anyhow::bail!(Unavailable);
+            }
+            anyhow::bail!("no visitor data on the YouTube Music page");
+        };
         let version = between(&html, "\"INNERTUBE_CLIENT_VERSION\":\"", "\"")
             .or_else(|| between(&html, "\"INNERTUBE_CONTEXT_CLIENT_VERSION\":\"", "\""))
             .unwrap_or(FALLBACK_VERSION)

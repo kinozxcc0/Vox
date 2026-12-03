@@ -627,6 +627,12 @@ fn home(app: &mut App, ui: &mut Ui, now: f64) {
     }
     // A refresh keeps showing the current feed; the skeleton is only for an empty one.
     if app.home.as_ref().is_none_or(|h| app.home_loading && h.shelves.is_empty()) {
+        if cfg!(target_os = "android") && now - app.page_changed > 8.0 {
+            ui.label("Home is taking longer to load.");
+            if pill(ui, "Retry", None, false).clicked() {
+                app.refresh();
+            }
+        }
         placeholder(app, ui, now, 3, CARD);
         return;
     }

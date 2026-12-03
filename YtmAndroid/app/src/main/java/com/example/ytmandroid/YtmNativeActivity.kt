@@ -243,9 +243,14 @@ class YtmNativeActivity : NativeActivity() {
         val startup = getSharedPreferences("vox-launch", MODE_PRIVATE)
         val version = if (Build.VERSION.SDK_INT >= 28) installedPackage.longVersionCode else installedPackage.versionCode.toLong()
         val recentTask = startup.getLong("recent-task-version", -1L) == version
-        fullLaunchPending = !coldLaunchComplete && !recentTask && savedInstanceState == null
+        val now = System.currentTimeMillis()
+        val lastStarted = startup.getLong("last-start-time", 0L)
+        val rapidRestart = startup.getLong("last-start-version", -1L) == version &&
+            now - lastStarted in 0L..90_000L
+        startup.edit().putLong("last-start-version", version).putLong("last-start-time", now).apply()
+        fullLaunchPending = !coldLaunchComplete && !recentTask && !rapidRestart && savedInstanceState == null
         coldLaunchComplete = true
-        returningToApp = recentTask || savedInstanceState != null
+        returningToApp = recentTask || rapidRestart || savedInstanceState != null
         Log.i("YtmNativeActivity", "System navigation bridge active")
         nativeAttachGoogle()
         nativeClearVox()
