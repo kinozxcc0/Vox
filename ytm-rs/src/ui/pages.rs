@@ -21,42 +21,31 @@ const CARD: f32 = 180.0;
 pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     arrive::page(ui.ctx(), app.page_changed);
     let mobile = super::shell::compact_android(ui.ctx());
-    let tab = match &app.page {
+    let tab_index = |page: &Page| match page {
         Page::Home => Some(0_i8),
         Page::Explore | Page::Mood(_) => Some(1),
         Page::Library(_) => Some(2),
         _ => None,
     };
     let motion_id = egui::Id::unique("mobile-page-slide");
-    let direction = ui.data_mut(|data| {
-        let (previous, mut direction) = data.get_temp::<(Option<i8>, i8)>(motion_id).unwrap_or((None, 0));
-        if previous != tab {
-            direction = match (previous, tab) {
+    let (visit, entering, direction, library_direction) = ui.data_mut(|data| {
+        let (last, count, mut direction, mut library_direction) = data
+            .get_temp::<(Page, u64, i8, i8)>(motion_id)
+            .unwrap_or((app.page.clone(), 0, 0, 0));
+        let entering = last != app.page;
+        if entering {
+            direction = match (tab_index(&last), tab_index(&app.page)) {
                 (Some(from), Some(to)) => (to - from).signum(),
                 _ => 0,
             };
-            data.insert_temp(motion_id, (tab, direction));
+            library_direction = i8::from(matches!(&last, Page::Library(_))
+                && matches!(&app.page, Page::Library(tab) if *tab != LibTab::Saved));
+            data.insert_temp(motion_id, (app.page.clone(), count + 1, direction, library_direction));
         }
-        direction
+        (count + u64::from(entering), entering, direction, library_direction)
     });
     let visit_id = motion_id.with("visit");
-    let (visit, entering, library_direction) = ui.data_mut(|data| {
-        let (last, count) = data.get_temp::<(Page, u64)>(visit_id).unwrap_or((app.page.clone(), 0));
-        let entering = last != app.page;
-        let direction = if entering && matches!(&last, Page::Library(_)) {
-            match &app.page {
-                Page::Library(LibTab::Saved) => 0_i8,
-                Page::Library(_) => 1_i8,
-                _ => 0_i8,
-            }
-        } else { 0 };
-        let motion = visit_id.with("library");
-        if entering { data.insert_temp(motion, direction); }
-        let count = count + u64::from(entering);
-        data.insert_temp(visit_id, (app.page.clone(), count));
-        (count, entering, data.get_temp::<i8>(motion).unwrap_or(0))
-    });
-    let horizontal = mobile && direction != 0 && tab.is_some();
+    let horizontal = mobile && direction != 0;
     let t = if theme::anim_off() || (mobile && !horizontal && library_direction == 0) { 1.0 } else { theme::ease_out(((now - app.page_changed) / theme::secs(0.32)) as f32) };
     let rise = if mobile { 0.0 } else { app.look().app.page_rise_px * (1.0 - t) };
     if rise > 0.0 {
@@ -66,7 +55,7 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
         // The fade-in finishes even when nothing else is drawing frames.
         ui.ctx().request_repaint();
     }
-    ui.set_opacity(0.15 + 0.85 * t);
+    if !mobile { ui.set_opacity(0.15 + 0.85 * t); }
     let page = app.page.clone();
     let insets = app.page_insets;
     if page == Page::Home && app.look().app.scrollbar_home_hidden {
