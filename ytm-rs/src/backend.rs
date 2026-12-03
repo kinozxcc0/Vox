@@ -104,6 +104,7 @@ pub enum Req {
     CommentAction { endpoint: String, body: serde_json::Value, tag: String },
     /// Fetch an album/playlist and play it from the start.
     PlayCollection { target: Target },
+    CollectionForPlaylist(Target),
     /// `at`: start position (non-zero when resuming last session's song). `report`: tell
     /// YouTube about the play (not when picking up a song already counted). `song_of`:
     /// the track, when it's a music video to play as its song version if one is found.
@@ -190,7 +191,7 @@ impl Req {
             Req::Radio { .. } => crate::tr!("ui-radio"),
             Req::Comments { .. } | Req::CommentsPage { .. } | Req::CommentAction { .. } => crate::tr!("player-comments"),
             Req::Link { .. } => crate::tr!("link-open"),
-            Req::PlayCollection { .. } => crate::tr!("settings-playback"),
+            Req::PlayCollection { .. } | Req::CollectionForPlaylist(_) => crate::tr!("settings-playback"),
             Req::Play { .. } => crate::tr!("settings-playback"),
             Req::Prefetch { .. } | Req::StageNext { .. } | Req::GaplessStarted { .. } => crate::tr!("settings-playback"),
             Req::VideoStream { .. } | Req::MusicVideo(_) => crate::tr!("ui-video"),
@@ -502,6 +503,7 @@ pub enum Resp {
     Link { link: Link, to: LinkUse, found: Result<LinkTo, String> },
     /// What was asked to play (a `Req::PlayCollection`), its name, and its songs.
     PlayQueue { target: Target, title: String, tracks: Vec<Track> },
+    CollectionForPlaylist(Vec<Track>),
     /// `other`: its other version, whose like went with this one.
     Liked { video_id: String, like: bool, other: Option<String> },
     Disliked { video_id: String, skip_generation: Option<u64>, ok: bool },
@@ -1441,6 +1443,10 @@ impl Backend {
                         }
                     };
                     Resp::Link { link, to, found }
+                }
+                Req::CollectionForPlaylist(target) => {
+                    let (_, tracks) = self.tracks_of(&target, me).await?;
+                    Resp::CollectionForPlaylist(tracks)
                 }
                 Req::PlayCollection { target } => {
                     let (title, tracks) = self.tracks_of(&target, me).await?;

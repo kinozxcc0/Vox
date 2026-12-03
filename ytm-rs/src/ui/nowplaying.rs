@@ -148,6 +148,12 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             if mobile {
                 child.set_clip_rect(sheet.intersect(screen));
             }
+            if mobile && t >= 1.0 && app.np_tab == NpTab::Art && !app.mobile_video_tab
+                && !ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("vox-player-menu-visible")).unwrap_or(false))
+                && let Some(art) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique("vox-artwork-swipe")))
+            {
+                super::bar_swipe::swipe_mobile_artwork(app, ctx, art, sheet_id);
+            }
             body(app, &mut child, now);
             if mobile && separate_player {
                 let footer = sheet.with_min_y(sheet.bottom() - bar_height).translate(vec2(0.0, -lift));
@@ -161,11 +167,6 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             let menu_open = ctx.data(|data| data.get_temp::<bool>(egui::Id::unique("vox-player-menu-visible")).unwrap_or(false));
             if t >= 1.0 && !menu_open {
                 super::bar_swipe::swipe(app, ctx, rect, "now-playing", Some(sheet_id));
-                if mobile && app.np_tab == NpTab::Art && !app.mobile_video_tab
-                    && let Some(art) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique("vox-artwork-swipe")))
-                {
-                    super::bar_swipe::swipe_mobile_artwork(app, ctx, art, sheet_id);
-                }
             }
         });
 }
@@ -775,8 +776,11 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                     video_stage(app, &mut panel, content, video);
                 } else {
                     let side = (content.width() - 16.0).min(content.height() - 16.0).max(1.0);
-                    let square = Rect::from_center_size(content.center() - vec2(0.0, 8.0), vec2(side, side));
-                    ui.data_mut(|data| data.insert_temp(egui::Id::unique("vox-artwork-swipe"), square));
+                    let artwork = Rect::from_center_size(content.center() - vec2(0.0, 8.0), vec2(side, side));
+                    ui.data_mut(|data| data.insert_temp(egui::Id::unique("vox-artwork-swipe"), artwork));
+                    let offset = super::bar_swipe::mobile_transition(ui.ctx()).clamp(-side, side);
+                    let square = artwork.translate(vec2(offset, 0.0));
+                    panel.multiply_opacity(1.0 - 0.42 * (offset.abs() / side));
                     let pixels = widgets::fetch_px((side * ui.ctx().pixels_per_point()).ceil() as u32).max(544);
                     let cover = &app.look().cover;
                     if cover.shape == crate::preset::Shape::Record {
@@ -2679,7 +2683,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
             app.actions[asked + index] = rating;
         }
         menu_divider(ui);
-        if lyrics {
+        if lyrics || mobile {
             lyric_options(app, ui);
             menu_divider(ui);
         }
@@ -2701,7 +2705,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         let ctx = ui.ctx().clone();
         let id = mobile_options_id();
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
-        let visible = mobile_song_sheet(&ctx, id, track, lyrics, |ui| {
+        let visible = mobile_song_sheet(&ctx, id, track, true, |ui| {
             let before = app.actions.len();
             panel(app, ui);
             before != app.actions.len()
@@ -2836,10 +2840,19 @@ fn sleep_row(app: &mut App, ui: &mut Ui) {
 }
 
 fn lyric_options(app: &mut App, ui: &mut Ui) {
-    let Some((id, set)) = app.lyrics.as_ref() else { return };
-    let id = id.clone();
+    let shown = app.lyrics.as_ref().and_then(|(id, set)| {
+        app.lyric_prefs.choose(id, set).map(|source| (id.clone(), set, source))
+    });
+    let Some((id, set, shown)) = shown else {
+        if cfg!(target_os = "android") {
+            submenu_row(ui, crate::tr!("player-lyrics-source"), "Unavailable", None, false, |_| {});
+            let name = crate::i18n::lyrics_name(&app.lyric_prefs.target);
+            switch_row(ui, &crate::tr!("player-translation-language", language = name.as_ref()), &mut app.show_trans);
+            switch_row(ui, crate::tr!("settings-romanization"), &mut app.show_roman);
+        }
+        return;
+    };
     let available = app.lyric_prefs.available(set);
-    let Some(shown) = app.lyric_prefs.choose(&id, set) else { return };
     let n = available.len();
     let mut pick = None;
     // One row, the source shown on it; the others open beside the menu.
@@ -2860,7 +2873,7 @@ fn lyric_options(app: &mut App, ui: &mut Ui) {
     // This song's timing for the shown source: ‹ +0.0s ›
     let off = app.lyric_prefs.song_offset(&id, shown);
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(14.0), theme::text());
+    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
     let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     sub.spacing_mut().item_spacing.x = 2.0;
     if mini_icon(&mut sub, icon::CHEVRON_RIGHT, crate::tr!("player-lyrics-later"), true).clicked() {
@@ -2891,7 +2904,7 @@ fn submenu_row(ui: &mut Ui, label: &str, value: &str, dot: Option<Color32>, open
     if h > 0.0 {
         ui.painter().rect_filled(row, theme::menu_item_radius(), theme::glass(0.08 * h));
     }
-    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(14.0), theme::text());
+    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
     let arrow = if opens { 22.0 } else { 0.0 };
     let value_g = widgets::galley(ui, value, theme::regular(13.0), theme::text_dim(), row.width() * 0.5);
     let value_x = row.right() - 12.0 - arrow - value_g.size().x;
@@ -2946,7 +2959,7 @@ fn switch_row(ui: &mut Ui, label: &str, on: &mut bool) {
     if h > 0.0 {
         ui.painter().rect_filled(rect, theme::menu_item_radius(), theme::glass(0.08 * h));
     }
-    ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(14.0), theme::text());
+    ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
     let t = theme::anim_bool(ui.ctx(), resp.id.with("t"), *on, 0.16);
     let track = Rect::from_center_size(pos2(rect.right() - 27.0, rect.center().y), vec2(32.0, 18.0));
     let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);

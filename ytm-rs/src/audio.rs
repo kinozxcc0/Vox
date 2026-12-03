@@ -955,16 +955,19 @@ pub enum Normalize {
     Normal,
     /// -19 LUFS, like Spotify's Quiet: more songs line up without being turned up.
     Quiet,
+    /// A higher target, with the same peak limiter.
+    Loud,
 }
 
 impl Normalize {
-    pub const ALL: [Self; 3] = [Self::Off, Self::Normal, Self::Quiet];
+    pub const ALL: [Self; 4] = [Self::Off, Self::Normal, Self::Quiet, Self::Loud];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Off => crate::tr!("ui-off"),
             Self::Normal => crate::tr!("ui-normal"),
             Self::Quiet => crate::tr!("ui-quiet"),
+            Self::Loud => "Loud",
         }
     }
 
@@ -974,6 +977,7 @@ impl Normalize {
             Self::Off => "0",
             Self::Normal => "1",
             Self::Quiet => "quiet",
+            Self::Loud => "loud",
         }
     }
 
@@ -987,7 +991,11 @@ impl Normalize {
 
     /// The level, in dB from YouTube's -14 LUFS target.
     fn offset_db(self) -> f32 {
-        if self == Self::Quiet { -5.0 } else { 0.0 }
+        match self {
+            Self::Quiet => -5.0,
+            Self::Loud => 3.0,
+            Self::Off | Self::Normal => 0.0,
+        }
     }
 }
 
@@ -998,13 +1006,16 @@ const MAX_BOOST_DB: f32 = 6.0;
 /// What volume normalization does to a song, in dB: brings it from the loudness YouTube
 /// measured to the level picked, turning loud songs down and quiet ones up (up to
 /// `MAX_BOOST_DB`; the limiter keeps their peaks from clipping). None when it leaves it
-/// as it is: off, or no loudness figure (yt-dlp's streams, podcast feeds).
+/// as it is: off, or no loudness figure. Loud can apply a fixed boost when the
+/// source has no measurement.
 fn norm_db(status: &AudioStatus, shared: Option<&Shared>) -> Option<f32> {
     let level = Normalize::from_u8(status.normalize.load(Ordering::Relaxed));
     if level == Normalize::Off {
         return None;
     }
-    Some((level.offset_db() - shared?.loudness_db?).min(MAX_BOOST_DB))
+    let measured = shared?.loudness_db.or_else(|| (level == Normalize::Loud).then_some(0.0))?;
+    let cap = if level == Normalize::Loud { MAX_BOOST_DB + 3.0 } else { MAX_BOOST_DB };
+    Some((level.offset_db() - measured).min(cap))
 }
 
 fn norm_gain(status: &AudioStatus, shared: Option<&Shared>) -> f32 {
@@ -3212,6 +3223,11 @@ mod tests {
         audio.set_normalize(Normalize::Quiet);
         assert_eq!(norm_db(status, Some(&quiet)), Some(-1.0));
         assert!((norm_db(status, Some(&loud)).unwrap() + 12.29).abs() < 1e-4);
+        audio.set_normalize(Normalize::Loud);
+        assert!(status.limit.load(Ordering::Relaxed));
+        assert_eq!(norm_db(status, Some(&quiet)), Some(7.0));
+        assert_eq!(norm_db(status, Some(&very_quiet)), Some(9.0));
+        assert_eq!(norm_db(status, Some(&unknown)), Some(3.0));
         audio.set_normalize(Normalize::Off);
         assert!(!status.limit.load(Ordering::Relaxed));
         assert_eq!(norm_gain(status, Some(&loud)), 1.0);

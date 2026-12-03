@@ -553,7 +553,7 @@ internal class VoxAccount(
     }
 
     private fun notifyUser(text: String) {
-        android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(activity, text.replace("YouTube Music", "Server", ignoreCase = true), android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun loadProfilePhoto(view: android.widget.ImageView, photo: String) {

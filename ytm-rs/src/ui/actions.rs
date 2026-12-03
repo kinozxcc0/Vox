@@ -367,6 +367,7 @@ impl App {
                 let for_video = if self.playing_as().is_some_and(|s| s.id == track.id && !s.has_video()) { self.current_id().map(str::to_owned) } else { None };
                 self.backend.request(Req::Download { track, for_video });
             }
+            Action::AddCollectionToPlaylist(target) => self.backend.request(Req::CollectionForPlaylist(target)),
             Action::DownloadMany(target, title, tracks) => {
                 self.backend.request(Req::DownloadMany { target, title, tracks, confirmed: false });
             }

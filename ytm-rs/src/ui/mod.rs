@@ -293,6 +293,7 @@ pub enum Action {
     /// Keep a playlist at the top of the sidebar and Library › Playlists (true), or not.
     Pin(String, bool),
     AddToPlaylist(Vec<Track>),
+    AddCollectionToPlaylist(Target),
     /// Rows (indices into the open playlist) to take out of it.
     RemoveFromPlaylist(Vec<usize>),
     /// A song of your own playlist dragged to the gap between rows, if `id` is still at `from`.
@@ -1926,6 +1927,8 @@ impl App {
 
     fn toast(&mut self, msg: impl Into<String>) {
         let msg = without_urls(msg.into());
+        #[cfg(target_os = "android")]
+        let msg = msg.replace("YouTube Music", "Server").replace("YouTube music", "Server");
         if !self.pending_unlikes().is_empty() {
             self.toast_after_unlike = Some(msg);
             return;
