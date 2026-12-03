@@ -529,10 +529,31 @@ fn playlist_detail(app: &mut App, ui: &mut egui::Ui, playlist: &Playlist) {
     track_rows(app, ui, tracks, true);
 }
 
+pub(super) fn empty_library(ui: &mut egui::Ui) {
+    use egui::{Align2, Sense, Stroke, pos2, vec2};
+    let height = (ui.clip_rect().bottom() - ui.cursor().min.y - 12.0).clamp(120.0, 800.0);
+    let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let center = room.center() - vec2(0.0, 24.0);
+    let stroke = Stroke::new(1.1, theme::glass(0.33));
+    let p = ui.painter();
+    let point = |spoke: usize, radius: f32| {
+        let angle = std::f32::consts::TAU * spoke as f32 / 8.0;
+        center + vec2(angle.cos(), angle.sin()) * radius
+    };
+    for spoke in 0..8 {
+        p.line_segment([center, point(spoke, 29.0)], stroke);
+        for radius in [9.0, 17.0, 25.0] {
+            p.line_segment([point(spoke, radius), point(spoke + 1, radius)], stroke);
+        }
+    }
+    p.text(pos2(center.x, center.y + 54.0), Align2::CENTER_CENTER,
+        "Nothing in here", theme::semibold(17.0), theme::text_dim());
+}
+
 pub(super) fn library(app: &mut App, ui: &mut egui::Ui, tab: LibTab) {
     let state = snapshot();
     if state.email.is_empty() {
-        note(ui, "Sign in from the profile sidebar to sync your Vox Library.");
+        empty_library(ui);
         return;
     }
     if tab == LibTab::Playlists {
@@ -561,7 +582,7 @@ pub(super) fn library(app: &mut App, ui: &mut egui::Ui, tab: LibTab) {
             });
             let saved = state.saved_cards.get("playlist").into_iter().flatten();
             if state.playlists.is_empty() && saved.clone().next().is_none() {
-                note(ui, "No playlists yet.");
+                empty_library(ui);
             }
             cards(app, ui, own.chain(saved.cloned()));
         }
@@ -587,18 +608,19 @@ pub(super) fn library(app: &mut App, ui: &mut egui::Ui, tab: LibTab) {
         note(ui, &state.library_notice);
     }
     if tab == LibTab::Songs {
-        track_rows(app, ui, tracks, false);
+        if tracks.is_empty() { empty_library(ui); }
+        else { track_rows(app, ui, tracks, false); }
     } else {
-        let (kind, empty) = match tab {
-            LibTab::Albums => ("album", "Save an album to find it here."),
-            LibTab::Artists => ("artist", "Follow an artist to find them here."),
-            LibTab::Podcasts => ("podcast", "Save a podcast to find it here."),
+        let kind = match tab {
+            LibTab::Albums => "album",
+            LibTab::Artists => "artist",
+            LibTab::Podcasts => "podcast",
             _ => return,
         };
         if let Some(items) = state.saved_cards.get(kind).filter(|items| !items.is_empty()) {
             cards(app, ui, items.iter().cloned());
-        } else if tab != LibTab::Artists && state.library_notice.is_empty() {
-            note(ui, empty);
+        } else if state.library_notice.is_empty() {
+            empty_library(ui);
         }
     }
 }

@@ -723,6 +723,23 @@ pub fn default_chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
 /// The size to fetch an image at for `px` pixels: rounded up to a few fixed steps, so
 /// resizing the window doesn't fetch a new size every frame and small covers (rows,
 /// sidebar, player bar) share one download.
+pub(super) fn paint_cover_contained(ui: &Ui, square: Rect, thumbs: &[Thumb], pixels: u32) {
+    let Some(thumb) = pick_thumb(thumbs, pixels) else { return };
+    let high = steady_url(ui.ctx(), &thumb.url, pixels);
+    let low = pick_thumb(thumbs, 120);
+    for (image, url, ready_only) in low.into_iter().map(|t| (t, steady_url(ui.ctx(), &t.url, 120), false))
+        .chain(std::iter::once((thumb, high, true))) {
+        let size = vec2(image.width.max(1) as f32, image.height.max(1) as f32);
+        let full = Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0));
+        let rect = Rect::from_center_size(square.center(), size * (square.width() / size.x.max(size.y)));
+        if ready_only {
+            paint_when_ready(ui, &url, rect, 17.0, full);
+        } else {
+            paint_remote(ui, &url, rect, 17.0, full, Color32::WHITE);
+        }
+    }
+}
+
 pub(super) fn fetch_px(px: u32) -> u32 {
     const STEPS: [u32; 9] = [60, 120, 180, 240, 360, 544, 720, 960, 1200];
     STEPS.into_iter().find(|&s| s >= px).unwrap_or(1200)
@@ -2367,6 +2384,8 @@ fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
     let events = ui.input(|input| input.events.clone());
     let mut state = ui.data(|data| data.get_temp::<(TouchId, Pos2, Pos2, Option<bool>)>(id));
     let mut motion = 0.0;
+    let mut coast = None;
+    let velocity = ui.input(|input| input.pointer.velocity().x);
     for event in events {
         let Event::Touch { id: finger, phase, pos, .. } = event else { continue };
         if phase == TouchPhase::Start && rect.contains(pos) && state.is_none() {
@@ -2375,6 +2394,9 @@ fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
         let Some((active, start, last, axis)) = state.as_mut() else { continue };
         if *active != finger { continue; }
         if matches!(phase, TouchPhase::End | TouchPhase::Cancel) {
+            if phase == TouchPhase::End && *axis == Some(true) {
+                coast = Some(motion + pos.x - last.x + (velocity * 0.19).clamp(-480.0, 480.0));
+            }
             state = None;
         } else if phase == TouchPhase::Move {
             let distance = pos - *start;
@@ -2391,7 +2413,9 @@ fn android_shelf_drag(ui: &Ui, rect: Rect, id: egui::Id) -> ShelfDrag {
         if let Some(value) = state { data.insert_temp(id, value); }
         else { data.remove::<(TouchId, Pos2, Pos2, Option<bool>)>(id); }
     });
-    if motion == 0.0 { ShelfDrag::Idle } else { ShelfDrag::Move(motion) }
+    if let Some(distance) = coast { ShelfDrag::Coast(distance) }
+    else if motion != 0.0 { ShelfDrag::Move(motion) }
+    else { ShelfDrag::Idle }
 }
 
 /// A drag on a shelf. A finger, once it has gone a few points, scrolls only the way it

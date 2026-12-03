@@ -62,6 +62,10 @@ fn page_mode(look: &crate::preset::Preset) -> crate::preset::BgMode {
     if theme::file_background().is_some() {
         return BgMode::Solid;
     }
+    if cfg!(target_os = "android") && matches!(look.background.mode, BgMode::CoverStatic | BgMode::CoverFullbleed | BgMode::Kawarp)
+        && matches!(look.app.page_bg, PageBg::Accent | PageBg::Solid) {
+        return BgMode::CoverStatic;
+    }
     match look.app.page_bg {
         PageBg::Same => look.background.mode,
         PageBg::Static => BgMode::CoverStatic,
@@ -1236,7 +1240,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
 }
 
 pub(super) const MOBILE_NAV_HEIGHT: f32 = 62.0;
-pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 72.0;
+pub(super) const MOBILE_PLAYER_HEIGHT: f32 = 82.0;
 pub(super) const MOBILE_NOW_PLAYING_HEIGHT: f32 = 154.0;
 
 pub(super) fn compact_android(ctx: &egui::Context) -> bool {
@@ -1259,7 +1263,7 @@ pub(super) fn mobile_nav(app: &mut App, ui: &mut Ui) {
             matches!(&app.page, Page::Library(tab) if *tab != LibTab::History)),
     ];
     let rect = rect.shrink2(vec2(8.0, 3.0));
-    ui.painter().rect_filled(rect, 14.0, theme::panel(0.47));
+    ui.painter().rect_filled(rect, 14.0, bar_fill(app.look(), 0.32));
     ui.painter().rect_stroke(rect, 14.0, egui::Stroke::new(1.0, theme::glass(0.09)), egui::StrokeKind::Inside);
     let swipe_id = ui.scope_id().with("nav-swipe");
     let mut swipe = ui.data(|data| data.get_temp::<(egui::TouchId, Pos2)>(swipe_id));
@@ -1318,10 +1322,10 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     );
     let look = app.look();
     let radius = look.chrome.radius.clamp(8.0, 24.0);
-    let alpha = look.app.bar_alpha.clamp(0.25, 0.82);
+    let alpha = (look.app.bar_alpha * 0.65).clamp(0.22, 0.58);
     let tint = theme::lerp_color(base_color(app), app.accent_color(), 0.16);
     if let Some(glass) = look.app.glass.bar.filter(|_| crate::shader::glass_ready() && !theme::light()) {
-        crate::shader::frost(ui.painter(), row, crate::shader::Frost { look: glass, radius, opacity: 1.0, fade: 0.0 });
+        crate::shader::frost(ui.painter(), row, crate::shader::Frost { look: glass, radius, opacity: 0.48, fade: 0.0 });
     }
     ui.painter().rect_filled(row, radius, bar_fill(look, alpha));
     ui.painter().rect_filled(row, radius, theme::with_alpha(tint, 0.19));
@@ -1341,7 +1345,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let mut swipe_ui = ui.new_child(egui::UiBuilder::new().max_rect(song));
     swipe_ui.set_clip_rect(song.intersect(ui.clip_rect()));
     swipe_ui.multiply_opacity(1.0 - 0.42 * (offset.x.abs() / song.width().max(1.0)));
-    let cover = Rect::from_center_size(pos2(song.left() + 30.0, song.center().y - 1.0), Vec2::splat(37.0));
+    let cover = Rect::from_center_size(pos2(song.left() + 30.0, song.center().y - 1.0), Vec2::splat(41.0));
     let show_cover = !app.np_open || app.np_tab == NpTab::Art;
     if show_cover {
         paint_cover(&swipe_ui, cover.translate(offset), &track.thumbs, 7.0, 1.0);
@@ -1354,7 +1358,7 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let duration = status.duration().map(|d| d.as_secs() as u32).or(track.duration);
     let color = theme::text();
     let title_pos = pos2(text_x, song.center().y - 18.0) + offset;
-    let title = ui.painter().layout_no_wrap(track.title.clone(), theme::semibold(16.0), color);
+    let title = ui.painter().layout_no_wrap(track.title.clone(), theme::semibold(17.0), color);
     let overflow = (title.size().x - width).max(0.0);
     let travel = if overflow > 0.0 && !theme::anim_off() {
         let time = ui.input(|i| i.time);
@@ -1378,9 +1382,9 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     if app.np_open {
         let artists = track.artists.clone();
         widgets::linked_text(&swipe_ui, artist_pos, &subtitle, &artists,
-            theme::regular(12.0), theme::text_dim(), width, &mut app.actions);
+            theme::regular(13.0), theme::text_dim(), width, &mut app.actions);
     } else {
-        widgets::text_at_elided(&swipe_ui, artist_pos, &subtitle, theme::regular(11.0), theme::text_dim(), width);
+        widgets::text_at_elided(&swipe_ui, artist_pos, &subtitle, theme::regular(13.0), theme::text_dim(), width);
     }
 
     let open = if app.np_open { crate::tr!("ui-close-now-playing") } else { crate::tr!("ui-open-now-playing") };
@@ -1391,15 +1395,15 @@ pub(super) fn mobile_player(app: &mut App, ui: &mut Ui) {
     let playing = app.playing();
     let play_label = if playing { crate::tr!("ui-pause") } else { crate::tr!("ui-play") };
     let accent = app.accent_color();
-    ui.painter().circle_filled(play.center(), 18.0, theme::with_alpha(accent, 0.84));
-    ui.painter().circle_stroke(play.center(), 18.0, egui::Stroke::new(1.0, theme::glass(0.20)));
+    ui.painter().circle_filled(play.center(), 21.0, theme::with_alpha(accent, 0.84));
+    ui.painter().circle_stroke(play.center(), 21.0, egui::Stroke::new(1.0, theme::glass(0.20)));
     let buttons = [
         (previous, icon::SKIP_BACK, crate::tr!("ui-previous"), theme::text()),
         (play, if playing { icon::PAUSE } else { icon::PLAY }, play_label, theme::on_fill(accent)),
         (next, icon::SKIP_FORWARD, crate::tr!("ui-next"), theme::text()),
     ];
     for (index, (button, glyph, label, color)) in buttons.into_iter().enumerate() {
-        icon_at(ui, button.center(), glyph, 22.0, color);
+        icon_at(ui, button.center(), glyph, 24.0, color);
         if named(ui.interact(button, ui.scope_id().with(("mobile-controls", index)), Sense::click()), label).clicked() {
             match index {
                 0 => app.prev(),
@@ -1513,7 +1517,7 @@ pub(super) fn profile_drawer(app: &mut App, ctx: &egui::Context, region: Rect) {
         ui.set_clip_rect(region);
         let scrim = ui.allocate_rect(region, Sense::click());
         ui.painter().rect_filled(region, 0.0, theme::shade(0.56 * progress));
-        ui.painter().rect_filled(panel, 0.0, theme::panel(1.0));
+        ui.painter().rect_filled(panel, 0.0, bar_fill(app.look(), 0.78));
         ui.interact(panel, id.with("drawer"), Sense::click());
         if scrim.clicked() {
             close_profile(ctx);
@@ -3038,7 +3042,9 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     let start = app.queue.index.unwrap_or(0);
     // Above the list, so they stay in sight however far up it's scrolled.
     playing_from(app, ui);
-    autoplay_toggle(ui, &mut app.autoplay, q.side_pad, crate::tr!("ui-auto-similar"));
+    if !cfg!(target_os = "android") {
+        autoplay_toggle(ui, &mut app.autoplay, q.side_pad, crate::tr!("ui-auto-similar"));
+    }
     ui.add_space(6.0);
     // A new current song (or a new queue) brings it back to the top of the list.
     let mut area = egui::ScrollArea::vertical().id_salt(("queue", salt)).auto_shrink(false);

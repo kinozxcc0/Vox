@@ -526,6 +526,7 @@ impl App {
                 if self.current().is_some() {
                     if cfg!(target_os = "android") && open && !self.np_open {
                         self.np_tab = NpTab::Art;
+                        self.mobile_video_tab = false;
                     }
                     self.np_open = open;
                 }
