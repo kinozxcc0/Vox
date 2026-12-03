@@ -318,6 +318,12 @@ class YtmNativeActivity : NativeActivity() {
     fun openVoxInstallPermission() = runOnUiThread { VoxUpdater.openInstallSettings(this) }
 
     @Keep
+    fun copyVoxVersion(version: String) = runOnUiThread {
+        getSystemService(android.content.ClipboardManager::class.java)
+            ?.setPrimaryClip(android.content.ClipData.newPlainText("Vox version", version))
+    }
+
+    @Keep
     fun showVoxWhatsNew() = runOnUiThread { VoxUpdater.checkNow(this) }
 
     override fun onResume() {

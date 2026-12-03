@@ -824,6 +824,7 @@ pub struct App {
     // now playing
     np_open: bool,
     np_tab: NpTab,
+    mobile_video_tab: bool,
     queue_open: bool,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
@@ -1173,7 +1174,7 @@ impl App {
             buffering_at: Duration::ZERO,
             skip_streak: 0,
             recoveries: 0,
-            autoplay: get("autoplay").is_none_or(|v| v == "1"),
+            autoplay: cfg!(target_os = "android") || get("autoplay").is_none_or(|v| v == "1"),
             normalize: get("normalize").map_or_else(Default::default, |v| crate::audio::Normalize::from_key(&v)),
             log_volume: get("log_volume").is_none_or(|v| v == "1"),
             pause_fade: get("pause_fade").is_none_or(|v| v == "1"),
@@ -1343,6 +1344,7 @@ impl App {
             wheel: wheel::Glide::default(),
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
+            mobile_video_tab: false,
             np_tab: if get("np_art").map_or(cfg!(target_os = "android"), |v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
             queue_open: false,
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -1572,7 +1574,9 @@ impl App {
 
     #[cfg(target_os = "android")]
     fn go_back_on_android(&mut self, ctx: &egui::Context) {
-        if shell::profile_open(ctx) {
+        if nowplaying::close_mobile_options(ctx) {
+            return;
+        } else if shell::profile_open(ctx) {
             shell::close_profile(ctx);
         } else if egui::Popup::is_any_open(ctx) {
             egui::Popup::close_all(ctx);
@@ -2323,9 +2327,9 @@ impl eframe::App for App {
                     let footer = viewport.with_min_y(start);
                     let painter = egui::Painter::new(ctx.clone(), layer, viewport);
 
-                    let nav_shade = Color32::from_black_alpha(56);
+                    let nav_shade = Color32::from_black_alpha(24);
                     shell::vgradient(&painter, footer.with_max_y(rect.top()), Color32::TRANSPARENT, nav_shade);
-                    shell::vgradient(&painter, footer.with_min_y(rect.top()), nav_shade, Color32::from_black_alpha(96));
+                    shell::vgradient(&painter, footer.with_min_y(rect.top()), nav_shade, Color32::from_black_alpha(56));
                     let mut nav = ui.new_child(egui::UiBuilder::new().layer_id(layer).max_rect(rect));
                     nav.interact(rect, egui::Id::unique("mobile-nav-touch"), egui::Sense::click());
                     shell::mobile_nav(self, &mut nav);
@@ -2502,8 +2506,9 @@ impl eframe::App for App {
                     if mobile_dock.is_some() {
                         shell::top_bar(self, ui);
                         ui.add_space(6.0);
-                        let page = ui.available_rect_before_wrap();
-                        self.page_insets = [0.0, 0.0];
+                        let page = ui.available_rect_before_wrap().with_max_y(screen.bottom());
+                        let reserved = mobile_nav_height + player_height;
+                        self.page_insets = [0.0, reserved];
                         let mut page_ui = ui.new_child(egui::UiBuilder::new().scope_id(page_id).max_rect(page));
                         page_ui.set_clip_rect(page);
                         pages::page(self, &mut page_ui, now);

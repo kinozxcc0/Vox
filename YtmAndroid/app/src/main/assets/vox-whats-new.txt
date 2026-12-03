@@ -1,2 +1,4 @@
-Made the mini-player and the full player transition as separate surfaces without switching controls mid-animation.
-Removed stale tab animation from Library navigation.
+Artwork opens first, with an optional Video tab next to Lyrics and Queue.
+Android Back closes the player menu before returning to the mini-player. Home, Explore, and Library slide again.
+The mini-player has larger controls and readable text, with more of the theme showing through.
+Library empty views, update settings, version copy, and the Spinning Record theme have been updated.

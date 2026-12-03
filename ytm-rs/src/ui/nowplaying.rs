@@ -24,8 +24,34 @@ pub fn layer() -> egui::LayerId {
     egui::LayerId::new(egui::Order::Middle, egui::Id::unique("now-playing"))
 }
 
+fn mobile_options_id() -> egui::Id {
+    egui::Id::unique("vox-mobile-now-playing-options")
+}
+
+pub(super) fn close_mobile_options(ctx: &egui::Context) -> bool {
+    let id = mobile_options_id();
+    ctx.data_mut(|data| {
+        let open = data.get_temp::<bool>(id).unwrap_or(false);
+        if open {
+            data.insert_temp(id, false);
+            data.remove::<f32>(id.with("swipe-down"));
+        }
+        open
+    })
+}
+
+fn clear_mobile_options(ctx: &egui::Context) {
+    let id = mobile_options_id();
+    ctx.data_mut(|data| {
+        data.remove::<bool>(id);
+        data.remove::<f32>(id.with("swipe-down"));
+        data.remove::<bool>(egui::Id::unique("vox-player-menu-visible"));
+    });
+}
+
 pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
     if t <= 0.001 {
+        clear_mobile_options(ctx);
         // Closed: nothing to decode for. It picks up from the music's place when opened.
         app.drop_cover_clip(now);
         if app.video.take().is_some() {
@@ -98,9 +124,14 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             let area = rect.shrink2(vec2(pad_x, pad_y));
             if mobile {
                 let base = super::shell::base_color(app);
-                if app.np_tab == NpTab::Art {
+                let theme_art = matches!(app.look().background.mode,
+                    crate::preset::BgMode::CoverStatic | crate::preset::BgMode::CoverFullbleed | crate::preset::BgMode::Kawarp);
+                if app.np_tab == NpTab::Art || theme_art {
                     ui.painter().rect_filled(surface, 0.0, base);
                     backdrop(app, ui, surface, shown, now, None);
+                    if app.np_tab != NpTab::Art {
+                        ui.painter().rect_filled(surface, 0.0, theme::shade(0.24));
+                    }
                 } else {
                     let top = theme::lerp_color(base, app.accent_color(), if theme::light() { 0.10 } else { 0.27 });
                     super::shell::vgradient(ui.painter(), surface, top, base);
@@ -118,7 +149,7 @@ pub fn overlay(app: &mut App, ctx: &egui::Context, now: f64, t: f32) {
             }
             body(app, &mut child, now);
             if mobile && separate_player {
-                let footer = sheet.with_min_y(sheet.bottom() - bar_height);
+                let footer = sheet.with_min_y(sheet.bottom() - bar_height).translate(vec2(0.0, -6.0));
                 let mut controls = ui.new_child(egui::UiBuilder::new()
                     .scope_id(egui::Id::unique("mobile-now-playing-controls")).max_rect(footer));
                 controls.set_clip_rect(footer.intersect(screen));
@@ -346,9 +377,12 @@ fn paint_fullbleed(ui: &Ui, area: Rect, thumbs: &[crate::model::Thumb], tint: Co
 
 fn body(app: &mut App, ui: &mut Ui, now: f64) {
     let Some(track) = app.current().cloned() else { return };
-    let look = app.look();
     let area = ui.max_rect();
-    let video = app.shown_video().cloned();
+    let mobile = super::shell::compact_android(ui.ctx());
+    let video = app.shown_video().filter(|_| !mobile || app.mobile_video_tab).cloned();
+    let has_video = !app.jam.active() && (track.has_video() ||
+        (mobile && (app.playing_as().is_some() || app.song_video().is_some())));
+    let look = app.look();
     let video_mode = video.is_some();
     let (header, content) = np_rects(area, app.fullscreen);
     // Decided every frame, a video's too, so what it was is never one from before a resize.
@@ -379,7 +413,7 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     // it. A music video keeps its own: it's the only way from its song back to the video.
     // A song standing in for a liked video is that video's too, as a music video is.
     let songs_only = app.play_songs && !app.show_video && track.stands_for.is_none();
-    if look.now_playing.show_video_switch && !app.jam.active() && (track.has_video() || (!songs_only && (app.playing_as().is_some() || app.song_video().is_some()))) {
+    if !mobile && look.now_playing.show_video_switch && !app.jam.active() && (track.has_video() || (!songs_only && (app.playing_as().is_some() || app.song_video().is_some()))) {
         song_video_switch(app, ui, header);
     }
     // Its actions (like, download, share…) are for what's heard: a song version
@@ -398,17 +432,24 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
         if icon_button(&mut left, glyph, 17.0, "Toggle fullscreen", app.fullscreen).clicked() {
             app.set_fullscreen(ui.ctx(), !app.fullscreen);
         }
-        let pill = Rect::from_center_size(header.center(), vec2((header.width() * 0.48).min(174.0), 34.0));
+        let tabs = if has_video { 3 } else { 2 };
+        let pill = Rect::from_center_size(header.center(), vec2((header.width() * 0.64).min(62.0 * tabs as f32), 34.0));
         ui.painter().rect_filled(pill, 17.0, theme::glass(0.18));
-        for (index, (tab, label)) in [(NpTab::Lyrics, "Lyrics"), (NpTab::UpNext, "Queue")].into_iter().enumerate() {
-            let item = Rect::from_min_size(pill.min + vec2(index as f32 * pill.width() / 2.0, 0.0),
-                vec2(pill.width() / 2.0, pill.height()));
-            let active = app.np_tab == tab;
+        let width = pill.width() / tabs as f32;
+        let items = [(NpTab::Art, "Video"), (NpTab::Lyrics, "Lyrics"), (NpTab::UpNext, "Queue")];
+        for (index, (tab, label)) in items.into_iter().skip(usize::from(!has_video)).enumerate() {
+            let item = Rect::from_min_size(pill.min + vec2(index as f32 * width, 0.0),
+                vec2(width, pill.height()));
+            let active = app.np_tab == tab && (tab != NpTab::Art || app.mobile_video_tab);
             if active {
                 ui.painter().rect_filled(item.shrink(2.0), 15.0, theme::with_alpha(app.accent_color(), 0.47));
             }
             ui.painter().text(item.center(), egui::Align2::CENTER_CENTER, label, theme::semibold(13.0), theme::text());
-            if named(ui.interact(item, ui.scope_id().with(("np-mode", index)), Sense::click()), label).clicked() {
+            if named(ui.interact(item, ui.scope_id().with(("np-mode", label)), Sense::click()), label).clicked() {
+                app.mobile_video_tab = tab == NpTab::Art && !active;
+                if app.mobile_video_tab && !app.video_picked() {
+                    app.actions.push(if track.has_video() { Action::ToggleVideo } else { Action::SongVideo(true) });
+                }
                 app.np_tab = if active { NpTab::Art } else { tab };
             }
         }
@@ -673,6 +714,11 @@ pub(super) fn mobile_controls(app: &mut App, ui: &mut Ui) {
         let center = pos2(bounds.right() - 98.0 + 39.0 * index as f32, bounds.top() + 21.0);
         let active = index == 0 && app.heard_liked();
         if cover_glyph(ui, center, glyph, 19.0, ["mobile-like", "mobile-dislike", "mobile-playlist"][index], label, active || index != 0).clicked() {
+            #[cfg(target_os = "android")]
+            if super::android_vox::account_label().is_none() {
+                super::android_vox::account();
+                continue;
+            }
             match index {
                 0 => if let Some(action) = app.heard_like_action(!active) { app.actions.push(action); },
                 1 => app.actions.push(Action::Dislike(track.clone())),
@@ -721,16 +767,24 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
                     video_stage(app, &mut panel, content, video);
                 } else {
                     let side = (content.width() - 16.0).min(content.height() - 16.0).max(1.0);
-                    let square = Rect::from_center_size(content.center(), vec2(side, side));
+                    let square = Rect::from_center_size(content.center() - vec2(0.0, 8.0), vec2(side, side));
                     panel.painter().rect_filled(square, 17.0, theme::glass(0.08));
-                    if let Some(thumb) = crate::model::pick_thumb(&track.thumbs, (side * ui.ctx().pixels_per_point()) as u32) {
-                        let width = thumb.width.max(1) as f32;
-                        let height = thumb.height.max(1) as f32;
-                        let artwork = Rect::from_center_size(square.center(), vec2(width, height) * (side / width.max(height)));
-                        let pixels = widgets::fetch_px((side * ui.ctx().pixels_per_point()).ceil() as u32).max(544);
-                        let url = widgets::steady_url(ui.ctx(), &thumb.url, pixels);
-                        widgets::paint_remote(&panel, &url, artwork, 17.0,
-                            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    let pixels = widgets::fetch_px((side * ui.ctx().pixels_per_point()).ceil() as u32).max(544);
+                    let cover = &app.look().cover;
+                    if cover.shape == crate::preset::Shape::Record {
+                        let center = square.center();
+                        let spin = cover.spin_secs.max(4.0) as f64;
+                        let spin_paused = cover.spin_when_paused;
+                        let clock = egui::Id::unique("vox-mobile-record-clock");
+                        let last = ui.data(|data| data.get_temp::<f64>(clock)).unwrap_or(now);
+                        ui.data_mut(|data| data.insert_temp(clock, now));
+                        if app.playing() || spin_paused {
+                            app.record_angle = (app.record_angle + (now - last).clamp(0.0, 0.08) * std::f64::consts::TAU / spin) % std::f64::consts::TAU;
+                            ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
+                        }
+                        widgets::paint_disc(&panel, center, side / 2.0, &track.thumbs, app.record_angle as f32, Color32::WHITE, pixels);
+                    } else {
+                        widgets::paint_cover_contained(&panel, square, &track.thumbs, pixels);
                     }
                 }
             }
@@ -2628,7 +2682,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
     };
     if mobile {
         let ctx = ui.ctx().clone();
-        let id = resp.id.with("playing-menu-sheet");
+        let id = mobile_options_id();
         if resp.clicked() { ctx.data_mut(|data| data.insert_temp(id, true)); }
         let open = ctx.data(|data| data.get_temp::<bool>(id).unwrap_or(false));
         let shown = if theme::anim_off() { f32::from(u8::from(open)) } else {

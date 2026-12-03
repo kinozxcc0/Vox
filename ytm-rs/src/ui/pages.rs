@@ -40,8 +40,8 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
             };
             library_direction = i8::from(matches!(&last, Page::Library(_))
                 && matches!(&app.page, Page::Library(tab) if *tab != LibTab::Saved));
-            data.insert_temp(motion_id, (app.page.clone(), count + 1, direction, library_direction));
         }
+        data.insert_temp(motion_id, (app.page.clone(), count + u64::from(entering), direction, library_direction));
         (count + u64::from(entering), entering, direction, library_direction)
     });
     let visit_id = motion_id.with("visit");
@@ -1798,6 +1798,7 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
     // Downloads are on this computer; the rest is the account's.
     #[cfg(target_os = "android")]
     if tab == LibTab::Uploads {
+        super::android_vox::empty_library(ui);
         return;
     }
     #[cfg(target_os = "android")]
@@ -1835,6 +1836,11 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
                 return;
             }
             let Some(h) = &app.history else { return };
+            #[cfg(target_os = "android")]
+            if h.is_empty() {
+                super::android_vox::empty_library(ui);
+                return;
+            }
             ui.horizontal(|ui| find_box_right(ui, &mut app.find, &mut app.selection, &app.page, h));
             ui.add_space(8.0);
             list(ui, &rows, &app.liked, h, true, plain, ListCtx { sel: &mut app.selection, find: &app.find, drag: &mut app.row_drag, movable: false, page: &app.page, own: false }, &mut app.actions);
@@ -1921,6 +1927,9 @@ fn library(app: &mut App, ui: &mut Ui, tab: LibTab, now: f64) {
             );
             ui.add_space(12.0);
             if songs.is_empty() {
+                #[cfg(target_os = "android")]
+                super::android_vox::empty_library(ui);
+                #[cfg(not(target_os = "android"))]
                 ui.add_space(20.0);
                 #[cfg(not(target_os = "android"))]
                 ui.label(RichText::new(crate::tr!("nav-no-downloads")).color(theme::text_dim()));
@@ -2227,7 +2236,8 @@ pub(super) fn settings_sheet(app: &mut App, ctx: &egui::Context, region: Rect) {
         let frame = super::notes::surface();
         let [r, g, b, _] = frame.fill.to_srgba_unmultiplied();
         let radius = if narrow { egui::CornerRadius { nw: frame.corner_radius.nw, ne: frame.corner_radius.ne, sw: 0, se: 0 } } else { frame.corner_radius };
-        let frame = frame.fill(Color32::from_rgb(r, g, b)).corner_radius(radius);
+        let fill = if super::shell::compact_android(ctx) { Color32::from_rgba_unmultiplied(r, g, b, 204) } else { Color32::from_rgb(r, g, b) };
+        let frame = frame.fill(fill).corner_radius(radius);
         ui.painter().add(if narrow { frame.shadow(egui::epaint::Shadow::NONE) } else { frame }.paint(sheet));
         // Clicks on the sheet are its own.
         ui.interact(sheet, ui.scope_id().with("sheet"), Sense::click());
@@ -2476,16 +2486,24 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             }
             #[cfg(target_os = "android")]
             settings_section(ui, "Updates", None, None, |ui| {
-                let mut enabled = super::android_google::auto_update_enabled();
-                if ui.checkbox(&mut enabled, "Auto-update").changed() {
-                    super::android_google::call_activity("setVoxAutoUpdate", Some(if enabled { "on" } else { "off" }));
-                }
-                if pill(ui, "Install permission", None, false).clicked() {
-                    super::android_google::call_activity("openVoxInstallPermission", None);
-                }
-                if pill(ui, "Check for updates", None, false).clicked() {
-                    super::android_google::call_activity("showVoxWhatsNew", None);
-                }
+                setting_toggle_row(ui, "Auto-update", Some("Automatically check for new Vox versions."), |ui| {
+                    let mut enabled = super::android_google::auto_update_enabled();
+                    if toggle(ui, &mut enabled, "Auto-update").changed() {
+                        super::android_google::call_activity("setVoxAutoUpdate", Some(if enabled { "on" } else { "off" }));
+                    }
+                });
+                divider(ui);
+                setting_row_wide(ui, "Install permission", Some("Allow Vox to install downloaded updates."), 140.0, |ui| {
+                    if pill(ui, "Open settings", None, false).clicked() {
+                        super::android_google::call_activity("openVoxInstallPermission", None);
+                    }
+                });
+                divider(ui);
+                setting_row_wide(ui, "Check for updates", Some("Look for the latest Vox release now."), 140.0, |ui| {
+                    if pill(ui, "Check now", None, false).clicked() {
+                        super::android_google::call_activity("showVoxWhatsNew", None);
+                    }
+                });
             });
             settings_about(app, ui);
             if !filtering() {
@@ -2688,9 +2706,11 @@ fn channel_picker(app: &mut App, ui: &mut Ui) {
 /// Settings › Playback.
 fn settings_playback(app: &mut App, ui: &mut Ui) {
     settings_section(ui, tr!("settings-playback"), None, None, |ui| {
-        setting_toggle_row(ui, tr!("settings-autoplay"), Some(tr!("settings-autoplay-desc")), |ui| {
-            toggle(ui, &mut app.autoplay, tr!("settings-autoplay"));
-        });
+        if !cfg!(target_os = "android") {
+            setting_toggle_row(ui, tr!("settings-autoplay"), Some(tr!("settings-autoplay-desc")), |ui| {
+                toggle(ui, &mut app.autoplay, tr!("settings-autoplay"));
+            });
+        }
         divider(ui);
         setting_toggle_row(ui, tr!("settings-smart-shuffle"), Some(tr!("settings-smart-shuffle-desc")), |ui| {
             if toggle(ui, &mut app.smart_shuffle, tr!("settings-smart-shuffle")).changed() {
@@ -4057,6 +4077,9 @@ fn settings_about(app: &mut App, ui: &mut Ui) {
             click && double && last.is_some_and(|t| now - t <= delay)
         });
         if copy || twice {
+            #[cfg(target_os = "android")]
+            super::android_google::call_activity("copyVoxVersion", Some(version.as_ref()));
+            #[cfg(not(target_os = "android"))]
             ui.ctx().copy_text(version);
             app.toast(tr!("settings-version-copied"));
         }
