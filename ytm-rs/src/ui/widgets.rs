@@ -1101,14 +1101,19 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, liked: bool, pin: Option<bool>,
                 acts.push(Action::PlayCollection(t.clone(), true));
             }
             let saved_album = cfg!(target_os = "android") && matches!(t, Target::Album(_));
+            #[cfg(not(target_os = "android"))]
+            let removable: Option<(&str, &str)> = None;
             #[cfg(target_os = "android")]
-            if let Target::Album(_) = t
-                && super::android_vox::saved("album", t)
-                && menu_action(ui, Some(icon::TRASH_2), "Remove Album")
-            {
-                acts.push(Action::RemoveSavedAlbum(c.clone()));
-            }
-            if cfg!(target_os = "android") && matches!(t, Target::Album(_) | Target::Playlist(_)) {
+            let removable = match t {
+                    Target::Album(_) if super::android_vox::saved("album", t) => Some(("album", "Remove Album")),
+                    Target::Playlist(_) if super::android_vox::saved("playlist", t) => Some(("playlist", "Remove from Vox Library")),
+                    _ => None,
+            };
+            if let Some((kind, label)) = removable {
+                if menu_action(ui, Some(icon::TRASH_2), label) {
+                    acts.push(Action::RemoveSavedCollection(kind, c.clone()));
+                }
+            } else if cfg!(target_os = "android") && matches!(t, Target::Album(_) | Target::Playlist(_)) {
                 if menu_action(ui, Some(icon::LIST_PLUS), crate::tr!("ui-add-playlist")) {
                     acts.push(Action::AddCollectionToPlaylist(t.clone()));
                 }
@@ -1299,7 +1304,7 @@ fn menu_row(ui: &mut Ui, glyph: Option<char>, label: &str, arrow: bool, unlike: 
     } else if arrow {
         ui.painter().text(pos2(icon_x, rect.center().y), Align2::CENTER_CENTER, "↗", theme::semibold(17.0), color);
     }
-    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
+    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 17.0 } else { 14.0 }), theme::text());
     let activate = gesture.map_or_else(|| response.clicked(), |gesture| gesture.activate);
     if activate { ui.close(); }
     activate
@@ -1352,7 +1357,7 @@ pub fn song_actions(ui: &mut Ui, t: &Track, liked: bool, remove: Option<usize>, 
 
 /// [`song_actions`]' first five as a row of icons, each named on hover, for a menu that
 /// has to stay short: like (held to unlike, as the row is), dislike, add to playlist,
-/// copy link, and download or show it in its folder.
+/// copy link, download or show it in its folder, and Play next on Android.
 pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Action>) {
     let gap = 2.0;
     let mobile = cfg!(target_os = "android");
@@ -1363,7 +1368,7 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
     let mut cell = |ui: &mut Ui, label: &str| {
         let second = mobile && index >= 3;
         let column = if second { index - 3 } else { index };
-        let left = grid.left() + column as f32 * (w + gap) + if second { (w + gap) * 0.5 } else { 0.0 };
+        let left = grid.left() + column as f32 * (w + gap);
         let top = grid.top() + if second { 40.0 } else { 0.0 };
         let r = Rect::from_min_size(pos2(left, top), vec2(w, 36.0));
         let resp = ui.interact(r, ui.scope_id().with(("song-action", index)), Sense::click());
@@ -1424,16 +1429,19 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, liked: bool, acts: &mut Vec<Act
             }
         }
     }
+    if mobile && icon(ui, icon::SKIP_FORWARD, crate::tr!("player-play-next")) {
+        acts.push(Action::PlayNext(t.clone()));
+    }
 }
 
 /// The rest of [`song_actions`], past its first five: play next, queue, radio, and to
 /// the album and artist.
 pub fn song_actions_rest(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
-    song_action_rows(ui, t, acts, true);
+    song_action_rows(ui, t, acts, true, true);
 }
 
-pub(super) fn song_action_rows(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>, radio: bool) {
-    if menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
+pub(super) fn song_action_rows(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>, radio: bool, play_next: bool) {
+    if play_next && menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
         acts.push(Action::PlayNext(t.clone()));
     }
     if menu_action(ui, Some(icon::LIST_MUSIC), crate::tr!("ui-add-queue")) {
@@ -2043,7 +2051,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
                 {
                     acts.push(Action::DeleteDownload(t.id.clone()));
                 }
-                song_action_rows(ui, t, acts, false);
+                song_action_rows(ui, t, acts, false, false);
             } else {
                 song_actions(ui, t, o.liked, o.remove, acts);
             }

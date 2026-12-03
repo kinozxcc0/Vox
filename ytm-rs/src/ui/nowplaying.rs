@@ -456,6 +456,9 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
             ui.painter().text(item.center(), egui::Align2::CENTER_CENTER, label, theme::semibold(13.0), theme::text());
             if named(ui.interact(item, ui.scope_id().with(("np-mode", label)), Sense::click()), label).clicked() {
                 app.mobile_video_tab = tab == NpTab::Art && !active;
+                if app.mobile_video_tab {
+                    wake_video_controls(ui.ctx());
+                }
                 if app.mobile_video_tab && !app.video_picked() {
                     app.actions.push(if track.has_video() { Action::ToggleVideo } else { Action::SongVideo(true) });
                 }
@@ -1816,6 +1819,27 @@ fn song_video_switch(app: &mut App, ui: &mut Ui, header: Rect) {
 }
 
 /// The video as the whole view, with Up next or Comments beside it when that's open.
+/// On touch, show controls at entry and for three seconds after interacting.
+fn video_touch_controls(ui: &Ui, track: &str, mode: &str, stage: &egui::Response) -> bool {
+    let entry = ui.data(|data| data.get_temp::<u64>(still_since_id().with("entry")).unwrap_or_default());
+    let key = ui.scope_id().with(("video-touch-controls", mode, track));
+    let now = ui.input(|input| input.time);
+    let mut last = ui.data(|data| data.get_temp::<(u64, f64)>(key))
+        .filter(|(previous, _)| *previous == entry).map_or(now, |(_, at)| at);
+    if now - last <= 3.0 && stage.clicked() {
+        last = now;
+    }
+    ui.data_mut(|data| data.insert_temp(key, (entry, last)));
+    let left = (last + 3.0 - now).max(0.0);
+    if left > 0.0 {
+        ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(left));
+    } else if stage.clicked() {
+        ui.data_mut(|data| data.insert_temp(key, (entry, now)));
+        ui.ctx().request_repaint();
+    }
+    left > 0.0
+}
+
 fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::Track) {
     let frame = video_frame(app, ui.ctx(), track);
     // Up next or Comments: beside the video, or under it when there's no room.
@@ -1845,7 +1869,8 @@ fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::
     }
     let cover = named(ui.interact(picture, ui.scope_id().with(("video-playback", &track.id)), Sense::click()), if app.playing() { crate::tr!("ui-pause") } else { crate::tr!("ui-play") }).on_hover_cursor(egui::CursorIcon::PointingHand);
     let touch = cfg!(target_os = "android");
-    let hover = if touch { 1.0 } else { theme::anim_bool(ui.ctx(), ("video-playback-hover", &track.id), cover.hovered(), 0.16) };
+    let touch_visible = touch && video_touch_controls(ui, &track.id, "inline", &cover);
+    let hover = theme::anim_bool(ui.ctx(), ("video-playback-hover", &track.id), if touch { touch_visible } else { cover.hovered() }, 0.22);
     if hover > 0.0 {
         ui.painter().circle_filled(picture.center(), 38.0, theme::shade(0.58 * hover));
         widgets::icon_at(ui, picture.center(), if app.playing() || app.buffering { icon::PAUSE } else { icon::PLAY }, 37.0, theme::with_alpha(Color32::WHITE, hover));
@@ -1854,13 +1879,13 @@ fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::
         // The first of the two clicks paused it, or played it: back as it was.
         app.actions.push(Action::TogglePlay);
         app.set_video_fullscreen(ui.ctx(), true);
-    } else if cover.clicked() {
+    } else if cover.clicked() && (!touch || touch_visible) {
         app.actions.push(Action::TogglePlay);
     }
     // Picture in picture at the video's top right while it's pointed at, full screen at
     // its bottom right.
-    if ui.rect_contains_pointer(picture) || hover > 0.0 {
-        let over = if ui.rect_contains_pointer(picture) { 1.0 } else { hover };
+    if (touch && hover > 0.02) || (!touch && (ui.rect_contains_pointer(picture) || hover > 0.0)) {
+        let over = if !touch && ui.rect_contains_pointer(picture) { 1.0 } else { hover };
         let pip = pos2(picture.right() - 30.0, picture.top() + 30.0);
         if !touch && corner_button(ui, pip, icon::PICTURE_IN_PICTURE, &crate::tr!("player-with-shortcut", action = crate::tr!("player-pip"), key = "Ctrl+M"), over).clicked() {
             app.actions.push(Action::Mini(true));
@@ -1917,7 +1942,11 @@ fn still_since_id() -> egui::Id {
 
 /// Going into the video's full screen: its controls come up at first.
 pub(super) fn wake_video_controls(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.remove::<f64>(still_since_id()));
+    ctx.data_mut(|data| {
+        data.remove::<f64>(still_since_id());
+        let entry = data.get_temp_mut_or_default::<u64>(still_since_id().with("entry"));
+        *entry = entry.wrapping_add(1);
+    });
 }
 
 /// How far into `track` it's playing, a seek being dragged counted, and its length, in seconds.
@@ -1999,12 +2028,13 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
     }
     let stage = named(ui.interact(rect, ui.scope_id().with("video-full-stage"), Sense::click()), if app.playing() { crate::tr!("ui-pause") } else { crate::tr!("ui-play") });
     let touch = cfg!(target_os = "android");
+    let touch_visible = touch && video_touch_controls(ui, &track.id, "full", &stage);
     if !touch && stage.double_clicked() {
         // The first of the two clicks paused it, or played it: back as it was.
         app.actions.push(Action::TogglePlay);
         app.set_fullscreen(&ctx, false);
         return;
-    } else if stage.clicked() {
+    } else if stage.clicked() && (!touch || touch_visible) {
         app.actions.push(Action::TogglePlay);
     }
     let bar_h = 104.0;
@@ -2021,7 +2051,8 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
     };
     let busy = on_controls || app.seek_drag.is_some() || egui::Popup::is_any_open(&ctx) || !app.playing();
     let quiet = !busy && now - since > 2.5;
-    let shown = if touch { 1.0 } else { theme::anim_bool(&ctx, "video-full-controls", !quiet, 0.25) };
+    let visible = if touch { touch_visible } else { !quiet };
+    let shown = theme::anim_bool(&ctx, "video-full-controls", visible, 0.25);
     if !touch && !quiet {
         // To see the pointer has been still long enough.
         ctx.request_repaint_after(std::time::Duration::from_millis(250));
@@ -2699,7 +2730,7 @@ fn options_menu(app: &mut App, ui: &mut Ui, track: &crate::model::Track, lyrics:
         if mobile && app.show_comments && widgets::menu_action(ui, None, crate::tr!("player-comments")) {
             app.np_tab = if app.np_tab == NpTab::Comments { NpTab::Art } else { NpTab::Comments };
         }
-        widgets::song_action_rows(ui, track, &mut app.actions, !mobile);
+        widgets::song_action_rows(ui, track, &mut app.actions, !mobile, !mobile);
     };
     if mobile {
         let ctx = ui.ctx().clone();
@@ -2873,7 +2904,7 @@ fn lyric_options(app: &mut App, ui: &mut Ui) {
     // This song's timing for the shown source: ‹ +0.0s ›
     let off = app.lyric_prefs.song_offset(&id, shown);
     let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
+    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(if cfg!(target_os = "android") { 17.0 } else { 14.0 }), theme::text());
     let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     sub.spacing_mut().item_spacing.x = 2.0;
     if mini_icon(&mut sub, icon::CHEVRON_RIGHT, crate::tr!("player-lyrics-later"), true).clicked() {
@@ -2904,7 +2935,7 @@ fn submenu_row(ui: &mut Ui, label: &str, value: &str, dot: Option<Color32>, open
     if h > 0.0 {
         ui.painter().rect_filled(row, theme::menu_item_radius(), theme::glass(0.08 * h));
     }
-    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
+    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 17.0 } else { 14.0 }), theme::text());
     let arrow = if opens { 22.0 } else { 0.0 };
     let value_g = widgets::galley(ui, value, theme::regular(13.0), theme::text_dim(), row.width() * 0.5);
     let value_x = row.right() - 12.0 - arrow - value_g.size().x;
@@ -2959,7 +2990,7 @@ fn switch_row(ui: &mut Ui, label: &str, on: &mut bool) {
     if h > 0.0 {
         ui.painter().rect_filled(rect, theme::menu_item_radius(), theme::glass(0.08 * h));
     }
-    ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 15.5 } else { 14.0 }), theme::text());
+    ui.painter().text(pos2(rect.left() + 12.0, rect.center().y), egui::Align2::LEFT_CENTER, label, theme::regular(if cfg!(target_os = "android") { 17.0 } else { 14.0 }), theme::text());
     let t = theme::anim_bool(ui.ctx(), resp.id.with("t"), *on, 0.16);
     let track = Rect::from_center_size(pos2(rect.right() - 27.0, rect.center().y), vec2(32.0, 18.0));
     let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);

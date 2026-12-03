@@ -138,7 +138,7 @@ pub(super) fn sync(app: &App, context: &egui::Context) {
                 title: track.title.clone(),
                 artist: track.artist_line(),
                 duration_ms: track.duration.map_or(0, |seconds| u64::from(seconds) * 1000),
-                artwork_url: track.thumbs.iter().find(|thumb| thumb.url.starts_with("https://")).map(|thumb| thumb.url.clone()),
+                artwork_url: track.thumbs.iter().filter(|thumb| thumb.url.starts_with("https://")).min_by_key(|thumb| thumb.width.abs_diff(512)).map(|thumb| thumb.url.clone()),
             },
             audio: app.audio.clone(),
             context: context.clone(),

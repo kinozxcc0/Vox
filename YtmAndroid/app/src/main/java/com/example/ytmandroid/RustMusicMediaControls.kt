@@ -17,7 +17,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.widget.RemoteViews
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.util.UUID
@@ -127,9 +126,6 @@ internal class RustMusicMediaControls(
             json.getBoolean("playing") -> PlaybackState.STATE_PLAYING
             else -> PlaybackState.STATE_PAUSED
         }
-        val nextAccent = json.optLong("theme_accent", 0xff8076a5L).toInt()
-        val themeChanged = nextAccent != themeAccent
-        themeAccent = nextAccent
         val trackChanged = current != track
         val stateChanged = state != nextState
         current = track
@@ -154,7 +150,7 @@ internal class RustMusicMediaControls(
 
         if (!session.isActive) session.isActive = true
         val ongoing = isRunning() || VoxPlaybackService.playerVisible
-        if (trackChanged || stateChanged || themeChanged || ongoing != wasOngoing || (isRunning() && !service.inForeground)) notifyPlayback(track)
+        if (trackChanged || stateChanged || ongoing != wasOngoing || (isRunning() && !service.inForeground)) notifyPlayback(track)
     }
 
     private fun setMetadata(track: Track) {
@@ -163,7 +159,10 @@ internal class RustMusicMediaControls(
             .putString(MediaMetadata.METADATA_KEY_TITLE, track.title)
             .putString(MediaMetadata.METADATA_KEY_ARTIST, track.artist)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, track.duration)
-        artwork?.let { builder.putBitmap(MediaMetadata.METADATA_KEY_ART, it) }
+        artwork?.let {
+            builder.putBitmap(MediaMetadata.METADATA_KEY_ART, it)
+            builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it)
+        }
         session.setMetadata(builder.build())
     }
 
@@ -172,14 +171,16 @@ internal class RustMusicMediaControls(
             val bitmap = runCatching {
                 val connection = URL(url).openConnection() as HttpsURLConnection
                 try {
-                    connection.connectTimeout = 2500
-                    connection.readTimeout = 2500
-                    connection.instanceFollowRedirects = false
+                    connection.connectTimeout = 5000
+                    connection.readTimeout = 5000
                     if (connection.responseCode != HttpURLConnection.HTTP_OK) return@runCatching null
                     connection.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream, null, BitmapFactory.Options().apply {
-                            inSampleSize = 2
-                        })
+                        BitmapFactory.decodeStream(stream)?.let { decoded ->
+                            val edge = minOf(decoded.width, decoded.height)
+                            val square = Bitmap.createBitmap(decoded, (decoded.width - edge) / 2,
+                                (decoded.height - edge) / 2, edge, edge)
+                            if (edge > 512) Bitmap.createScaledBitmap(square, 512, 512, true) else square
+                        }
                     }
                 } finally {
                     connection.disconnect()
@@ -197,7 +198,6 @@ internal class RustMusicMediaControls(
     }
 
     private var wasOngoing = false
-    private var themeAccent = 0xff8076a5L.toInt()
 
     private fun isRunning() = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
 
@@ -205,16 +205,6 @@ internal class RustMusicMediaControls(
         val running = isRunning()
         val ongoing = running || VoxPlaybackService.playerVisible
         wasOngoing = ongoing
-        val content = RemoteViews(service.packageName, R.layout.vox_playback_notification).apply {
-            setTextViewText(R.id.vox_track_title, track.title)
-            setTextViewText(R.id.vox_track_artist, track.artist)
-            artwork?.let { setImageViewBitmap(R.id.vox_track_art, it) }
-            setImageViewResource(R.id.vox_play_pause, if (running) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play)
-            setContentDescription(R.id.vox_play_pause, if (running) "Pause" else "Play")
-            setOnClickPendingIntent(R.id.vox_previous, transportIntent(PREVIOUS))
-            setOnClickPendingIntent(R.id.vox_play_pause, transportIntent(if (running) PAUSE else PLAY))
-            setOnClickPendingIntent(R.id.vox_next, transportIntent(NEXT))
-        }
         val notification = Notification.Builder(service, CHANNEL)
             .setSmallIcon(R.drawable.ic_rust_music_notification)
             .setCategory(Notification.CATEGORY_TRANSPORT)
@@ -225,8 +215,17 @@ internal class RustMusicMediaControls(
             .setShowWhen(false)
             .setOngoing(ongoing)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setStyle(Notification.DecoratedCustomViewStyle())
-            .setCustomContentView(content)
+            .setColorized(false)
+            .setStyle(Notification.MediaStyle().setMediaSession(session.sessionToken)
+                .setShowActionsInCompactView(0, 1, 2))
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_previous,
+                "Previous", transportIntent(PREVIOUS)).build())
+            .addAction(Notification.Action.Builder(
+                if (running) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                if (running) "Pause" else "Play", transportIntent(if (running) PAUSE else PLAY)).build())
+            .addAction(Notification.Action.Builder(android.R.drawable.ic_media_next,
+                "Next", transportIntent(NEXT)).build())
+        artwork?.let { notification.setLargeIcon(it) }
         service.publishPlaybackNotification(NOTIFICATION, notification.build(), running)
     }
 

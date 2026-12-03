@@ -463,7 +463,7 @@ impl App {
                 }
             }
             #[cfg(target_os = "android")]
-            Action::RemoveSavedAlbum(card) => super::android_vox::set_card(self, "album", card, false),
+            Action::RemoveSavedCollection(kind, card) => super::android_vox::set_card(self, kind, card, false),
             #[cfg(target_os = "android")]
             Action::SaveCollection(id, save) => {
                 let Some(collection) = self.opened(&id).map(|opened| &opened.c) else { return };
